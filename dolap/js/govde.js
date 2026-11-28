@@ -18,6 +18,7 @@ import { HIRDAVAT, kapakTuru, dogrula, makineMi, evyeMi, dolguMu, bolumler } fro
 import { yerlestir, mekanNotlari } from './mekan.js';
 import { kertUygula } from './kertme.js';
 import { kulpAyari } from './kulplar.js';
+import { desenAyari, desenKoy } from './kapaklar.js';
 
 const RAY_BOSLUK = 13;                       // bilyalı ray, her yanda
 const RAY_BOYLARI = [600, 550, 500, 450, 400, 350, 300, 250];
@@ -113,6 +114,10 @@ function modulParcalari(m0, proje, hir, konum = {}) {
   const tk = proje.malzeme.kapak.kalinlik;
   const g = proje.kapakBosluk;
   const ku = kulpAyari(m0, proje);
+  const da = desenAyari(m0, proje);
+  /** Ön yüz deseni (kapak modeli); onden: (u, v) → çizim [x, y]. */
+  const desen = (p, w, h, onden) => desenKoy(p, da, w, h, onden);
+  const dikCevir = (u, v) => [v, u];
 
   /**
    * Ön yüze kulp: delikler (çizim koordinatında) ve 3B / çizim için ön
@@ -162,6 +167,7 @@ function modulParcalari(m0, proje, hir, konum = {}) {
         { x0: true, x1: true, y0: true, y1: true }, 'Arka yüz',
         { x: g / 2, y: 0, z: D, sx: dw, sy: dh, sz: tk }));
       p.hareket = { tip: 'devril' };
+      desen(p, dw, dh, dikCevir);
       // Panelin çizimi: x = yükseklik, y = soldan; kulp üstte yatay.
       if (ku.model === 'cubuk' || ku.model === 'dugme' || ku.model === 'profil') kulpKoy(p, [dh - 60, dw / 2], 'y', (x, y) => [y, x], 'ust', dw);
       baza();
@@ -278,6 +284,7 @@ function modulParcalari(m0, proje, hir, konum = {}) {
       { x0: true, x1: true, y0: true, y1: true }, 'Arka yüz',
       { x: x0, y: y0, z: D, sx: dw, sy: dh, sz: tk }));
     p.hareket = { tip: 'kapak', mentese };
+    if (!cam || cam === 'yok') desen(p, dw, dh, dikCevir);
     if (cam === 'aluminyum') {
       // Hazır alınır: levhaya girmez, bantlanmaz.
       p.malzeme = 'aluminyum';
@@ -322,9 +329,13 @@ function modulParcalari(m0, proje, hir, konum = {}) {
   };
 
   /** Sabit (menteşesiz) ön panel: kör köşe, fırın altı. */
-  const sabitPanel = (ad, x0, x1, y0, y1) => ekle(parca(ad, 'kapak', 'kapak', tk, yuvarla(y1 - y0), yuvarla(x1 - x0),
-    { x0: true, x1: true, y0: true, y1: true }, 'Fark etmez',
-    { x: x0, y: y0, z: D, sx: yuvarla(x1 - x0), sy: yuvarla(y1 - y0), sz: tk }));
+  const sabitPanel = (ad, x0, x1, y0, y1) => {
+    const p = ekle(parca(ad, 'kapak', 'kapak', tk, yuvarla(y1 - y0), yuvarla(x1 - x0),
+      { x0: true, x1: true, y0: true, y1: true }, 'Fark etmez',
+      { x: x0, y: y0, z: D, sx: yuvarla(x1 - x0), sy: yuvarla(y1 - y0), sz: tk }));
+    desen(p, yuvarla(x1 - x0), yuvarla(y1 - y0), dikCevir);
+    return p;
+  };
 
   // ---- bölümler (ara dikmeler) ----
   const icerik = bolumler(m);
@@ -532,6 +543,7 @@ function modulParcalari(m0, proje, hir, konum = {}) {
         { x: b.onX0, y: y0, z: D, sx: fw, sy: yuvarla(fh), sz: tk }));
       const hareket = { tip: 'cekmece', no: `${b.i}-${i}`, mesafe: L * 0.75 };
       on.hareket = hareket;
+      desen(on, fw, yuvarla(fh), (u, v) => [u, v]);
       // Çekmece önü çizimi: x = soldan, y = alttan; kulp ortada yatay.
       if (ku.model !== 'yok' && ku.model !== 'gola' && !(ku.model === 'cubuk' && fw < ku.aralik + 40)) {
         kulpKoy(on, [fw / 2, fh / 2], 'x', (x, y) => [x, y], 'ust', fw);

@@ -20,7 +20,7 @@ async function yukle() {
   }
 }
 
-export async function olustur3d(kap, { secince } = {}) {
+export async function olustur3d(kap, { secince, arkaPlan = 0x0b0e12 } = {}) {
   if (!(await yukle())) {
     kap.innerHTML = '<p class="bos">3B önizleme açılamadı (WebGL ya da three.js yok). Kesim listesi ve DXF çalışır.</p>';
     return { guncelle() {}, ac() {}, ayar() {}, odakla() {}, goruntu() { return null; } };
@@ -34,7 +34,7 @@ export async function olustur3d(kap, { secince } = {}) {
   Object.assign(renderer.domElement.style, { width: '100%', height: '100%', display: 'block' });
 
   const sahne = new THREE.Scene();
-  sahne.background = new THREE.Color(0x0b0e12);
+  sahne.background = new THREE.Color(arkaPlan);
   sahne.environment = ortam();
   const kamera = new THREE.PerspectiveCamera(38, 16 / 9, 10, 40000);
   const kontrol = new OrbitControls(kamera, renderer.domElement);
@@ -250,6 +250,84 @@ export async function olustur3d(kap, { secince } = {}) {
     cam.position.set(0, 0, alu ? 0 : -d / 2 + proje.cam.lambaDerinlik - camK / 2);
     cam.renderOrder = 2;
     g.add(cam);
+    return g;
+  }
+
+  /** Kanal dibi: aynı malzemenin koyusu (gölge etkisi). */
+  const koyuOnbellek = new Map();
+  function koyuMalz(malz) {
+    if (!koyuOnbellek.has(malz.uuid)) {
+      const k = malz.clone();
+      k.color = malz.color.clone().multiplyScalar(0.5);
+      koyuOnbellek.set(malz.uuid, k);
+    }
+    return koyuOnbellek.get(malz.uuid);
+  }
+
+  /**
+   * Desenli kapak (kapak modeli): ön yüz ızgaraya bölünür, her hücre kendi
+   * derinliğinde kutu olur (cep, profil ve V kanal gerçek oyuk). Kanal
+   * dipleri koyu, cep kenarına ince çizgi.
+   */
+  function desenliKapak(p, k, malz) {
+    const g = new THREE.Group();
+    const W = k.sx, Hh = k.sy, T = k.sz;
+    const bolge = [];      // {u0,v0,u1,v1, d, koyu, delik?: iç dikdörtgen}
+    const kirp = (v, ust) => Math.max(0, Math.min(ust, v));
+    for (const c of p.desen.cepler) bolge.push({ u0: c.u0, v0: c.v0, u1: c.u1, v1: c.v1, d: c.derinlik, koyu: false });
+    for (const kn of p.desen.kanallar) {
+      const e = kn.en / 2;
+      if (kn.kapali) {
+        const us = kn.noktalar.map((q) => q[0]), vs = kn.noktalar.map((q) => q[1]);
+        const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+        bolge.push({ u0: u0 - e, v0: v0 - e, u1: u1 + e, v1: v1 + e, d: kn.derinlik, koyu: true, ic: { u0: u0 + e, v0: v0 + e, u1: u1 - e, v1: v1 - e } });
+        // Klasik: profilin içi hafif kabarık panel (1 mm aşağıda).
+        if (kn.takim === 'profil') bolge.push({ u0: u0 + e, v0: v0 + e, u1: u1 - e, v1: v1 - e, d: 1, koyu: false });
+      } else {
+        const [[a0, b0], [a1, b1]] = kn.noktalar;
+        bolge.push({ u0: Math.min(a0, a1) - e, v0: Math.min(b0, b1) - e, u1: Math.max(a0, a1) + e, v1: Math.max(b0, b1) + e, d: kn.derinlik, koyu: true });
+      }
+    }
+    const us = new Set([0, W]), vs = new Set([0, Hh]);
+    for (const b of bolge) {
+      for (const u of [b.u0, b.u1, b.ic?.u0, b.ic?.u1]) if (u !== undefined) us.add(kirp(u, W));
+      for (const v of [b.v0, b.v1, b.ic?.v0, b.ic?.v1]) if (v !== undefined) vs.add(kirp(v, Hh));
+    }
+    const U = [...us].sort((a, b) => a - b), V = [...vs].sort((a, b) => a - b);
+    const icinde = (b, u, v) => u > b.u0 && u < b.u1 && v > b.v0 && v < b.v1 && !(b.ic && u > b.ic.u0 && u < b.ic.u1 && v > b.ic.v0 && v < b.ic.v1);
+    const koyu = koyuMalz(malz);
+    for (let j = 0; j < V.length - 1; j++) {
+      const v0 = V[j], v1 = V[j + 1];
+      if (v1 - v0 < 0.05) continue;
+      // Satırda aynı derinlikteki komşu hücreler tek kutu.
+      let bas = null;
+      const bitir = (uSon) => {
+        if (!bas) return;
+        const d = Math.min(bas.d, T - 1), w = uSon - bas.u, h = v1 - v0;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, T - d), bas.koyu ? koyu : malz);
+        m.castShadow = true; m.receiveShadow = true;
+        m.position.set(bas.u + w / 2 - W / 2, v0 + h / 2 - Hh / 2, -d / 2);
+        g.add(m);
+        bas = null;
+      };
+      for (let i = 0; i < U.length - 1; i++) {
+        const u0 = U[i], u1 = U[i + 1];
+        if (u1 - u0 < 0.05) continue;
+        const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
+        let d = 0, kk = false;
+        for (const b of bolge) if (icinde(b, um, vm) && b.d > d) { d = b.d; kk = b.koyu; }
+        if (bas && (bas.d !== d || bas.koyu !== kk)) bitir(u0);
+        if (!bas) bas = { u: u0, d, koyu: kk };
+      }
+      bitir(U[U.length - 1]);
+    }
+    // Dış hat ve cep kenarı çizgileri.
+    const dis = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, Hh, T)), kenarMat);
+    g.add(dis);
+    for (const c of p.desen.cepler) {
+      const pts = [[c.u0, c.v0], [c.u1, c.v0], [c.u1, c.v1], [c.u0, c.v1], [c.u0, c.v0]].map(([u, v]) => new THREE.Vector3(u - W / 2, v - Hh / 2, T / 2 + 0.3));
+      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), kenarMat));
+    }
     return g;
   }
 
@@ -471,6 +549,7 @@ export async function olustur3d(kap, { secince } = {}) {
         const malz = p.renk ? renkMalz(p.renk) : mat[p.malzeme];
         let mesh;
         if (p.cam) mesh = camliKapak(p, k, malz, proje);
+        else if (p.desen) mesh = desenliKapak(p, k, malz);
         else if (p.kutular) {
           // Kertilmiş parça: oyuk dışındaki dilimler, kutunun merkezine göre.
           mesh = new THREE.Group();

@@ -93,6 +93,23 @@ export function cepheSvg(cozum, proje, duvar = 'A') {
       const k = p.kutu;
       const px = x0 + k.x, py = y0 + k.y;
       yaz(`<rect x="${X(px)}" y="${Y(py + k.sy)}" width="${k.sx}" height="${k.sy}" fill="none" stroke="#000" stroke-width="3"/>`);
+      if (p.desen) {
+        // Kapak modeli: cep / profil / V kanallar (ön yüz koordinatı, sol-alttan).
+        for (const cp of p.desen.cepler) {
+          yaz(`<rect x="${X(px + cp.u0)}" y="${Y(py + cp.v1)}" width="${cp.u1 - cp.u0}" height="${cp.v1 - cp.v0}" fill="none" stroke="#000" stroke-width="2"/>`);
+          yaz(`<rect x="${X(px + cp.u0 + 8)}" y="${Y(py + cp.v1 - 8)}" width="${Math.max(0, cp.u1 - cp.u0 - 16)}" height="${Math.max(0, cp.v1 - cp.v0 - 16)}" fill="none" stroke="#777" stroke-width="1.5"/>`);
+        }
+        for (const kn of p.desen.kanallar) {
+          const nn = kn.noktalar.map(([u, v]) => `${X(px + Math.max(0, Math.min(k.sx, u)))},${Y(py + Math.max(0, Math.min(k.sy, v)))}`).join(' ');
+          const sw = kn.takim === 'profil' ? 2 : 1.6;
+          yaz(`<${kn.kapali ? 'polygon' : 'polyline'} points="${nn}" fill="none" stroke="#000" stroke-width="${sw}"/>`);
+          if (kn.takim === 'profil' && kn.kapali) {
+            const us = kn.noktalar.map((q) => q[0]), vs = kn.noktalar.map((q) => q[1]);
+            const [u0, u1, v0, v1] = [Math.min(...us) + 14, Math.max(...us) - 14, Math.min(...vs) + 14, Math.max(...vs) - 14];
+            if (u1 > u0 && v1 > v0) yaz(`<rect x="${X(px + u0)}" y="${Y(py + v1)}" width="${u1 - u0}" height="${v1 - v0}" fill="none" stroke="#777" stroke-width="1.5"/>`);
+          }
+        }
+      }
       if (p.pencere) {
         const c = proje.cam.cerceve;
         yaz(`<rect x="${X(px + c)}" y="${Y(py + k.sy - c)}" width="${k.sx - 2 * c}" height="${k.sy - 2 * c}" fill="#eaf4f8" stroke="#000" stroke-width="2"/>`);
@@ -310,7 +327,7 @@ export function kesimListesiHtml(satirlar, proje, bilgi = {}) {
       grup = s.modulEtiket;
       html += `<tr class="kl-grup"><td colspan="8">${esc(s.modulEtiket)} · ${esc(s.modulAd)}</td></tr>`;
     }
-    html += `<tr><td>${esc(s.ad)}${s.camli ? ' (camlı)' : ''}${s.kertikli ? ' (kertmeli)' : ''}</td><td>${s.adet}</td><td>${sayi2(s.boy)}</td><td>${sayi2(s.en)}</td>` +
+    html += `<tr><td>${esc(s.ad)}${s.camli ? ' (camlı)' : ''}${s.kertikli ? ' (kertmeli)' : ''}${s.desen ? ` (${esc(s.desen.toLowerCase())})` : ''}</td><td>${s.adet}</td><td>${sayi2(s.boy)}</td><td>${sayi2(s.en)}</td>` +
       `<td>${s.kalinlik}</td><td>${esc(proje.malzeme[s.malzeme]?.ad || s.malzeme)}${s.renk ? ` · ${esc(renkAdi(s.renk))}` : ''}</td><td>${s.boyBant}/${s.enBant}</td><td>${s.nolar.slice(0, 6).join(' ')}${s.nolar.length > 6 ? ' …' : ''}</td></tr>`;
   }
   const top = satirlar.reduce((a, s) => a + s.adet, 0);

@@ -298,6 +298,22 @@ tasarlar. Üst çubuktaki **Dolap tasarım →** bağlantısıyla (masaüstünde
   kanal, bas-aç, kulpsuz; inox, mat siyah, altın, bronz, beyaz. Delikler
   DXF / G-code'a, metre ya da adet hırdavata, kulp 3B'ye ve teknik çizime
   girer. Modül başına ayrı kulp seçilebilir.
+- **Kapak modelleri:** düz, çerçeveli (shaker), klasik (profilli; uzun
+  kapakta iki panel), hatlı, yatay çizgili, dikey lamel. Desen ön yüze
+  frezelenir: her levhaya ayrıca **ön yüz G-code'u ve DXF'i** çıkar (levha
+  boyuna ters çevrilmiş, Y aynalı). Önce ön yüz programı çalışır, levha
+  çevrilir, sonra delik ve kesim. Cep en büyük frezeyle, V kanal "V freze",
+  klasik profil "Kapak profil bıçağı" takımıyla açılır (takım listesinde
+  tür seçilir). 3B'de gerçek oyuk, teknik çizimde çizgi, maliyette m² fiyatı.
+  Camlı kapak düz kalır; modül başına ayrı model seçilebilir.
+- **Müşteri ekranı — ayrı uygulama (`dolap/tasarla.html`):** telefonda adım
+  adım kapak modeli, kapak rengi (tümü ya da alt / üst / boy ayrı), gövde,
+  tezgâh ve kulp seçilir; 3B anında değişir, kapaklar açılıp kapanır, tahmini
+  fiyat altta (gizlenebilir). **Gönder** tasarımı sıkıştırılmış bir bağlantıya
+  koyar (WhatsApp vb.); bağlantıyı açan kişinin cihazında programın kaydına
+  dokunulmaz, "Programda aç" ile aktarılır. Kendi manifesti ve simgesiyle
+  "Mutfağını Tasarla" adıyla ayrı kurulur; üretim programı da "Dolap Tasarım"
+  adıyla ayrı kurulur.
 - **Modül kütüphanesi:** alt / üst / boy için standart genişlikte hazır
   modüller (30'luk, 45'lik, 60'lık, 80'lik, 90'lık…): kapaklı, çekmeceli,
   raf + çekmece, evye, fırın, kör köşe, vitrin, açık raf, davlumbaz, kiler,
@@ -652,6 +668,14 @@ paketlenebilir — ama çoğu durumda gereksizdir.
 Safari'de sayfayı açın → Paylaş → **Ana Ekrana Ekle**. Tam ekran açılır ve
 3B önizleme dahil çevrimdışı çalışır.
 
+Üç ayrı uygulama vardır; her biri kendi adresinden ayrı kurulur:
+
+| Uygulama | Adres | Kimin için |
+| --- | --- | --- |
+| CNC Panel | `/` | duvar paneli |
+| Dolap Tasarım | `/dolap/` | atölye: kesim, CNC, maliyet |
+| Mutfağını Tasarla | `/dolap/tasarla.html` | müşteri: model, renk, kulp |
+
 ---
 
 ## CNC notları
@@ -777,6 +801,8 @@ dolap/                dolap tasarım programı
   js/uretim.js        üretim işi: proje × adet + eklenen projeler
   js/kastamonu.js     Kastamonu dekor listesi (katalogdan, karo numaralı)
   js/kulplar.js       kulp modelleri, renkleri, hırdavat adı
+  js/kapaklar.js      kapak modelleri (ön yüz deseni → freze, 3B, çizim)
+  js/tasarla.js       müşteri ekranı (ayrı uygulama: tasarla.html)
   js/renkler.js       renk kataloğu (Kastamonu Entegre dekorları + genel)
   js/govde.js         modül → parçalar: ölçü, bant, delik, 3B kutu
   js/yerlesim.js      dikdörtgen levha yerleşimi (MaxRects)

@@ -15,6 +15,11 @@
 // Takım değişimi: ATC'li makinede "T2 M6"; tek iş milli makinede iş mili
 // durur, program M0 ile bekler, operatör takımı değiştirip devam eder.
 //
+// Ön yüz programı (bilgi.yuz = 'on'): kapak modeli frezeleri (shaker cebi,
+// V kanal, klasik profil). Levha ÖN yüzü yukarıda, boyuna ters çevrilmiş
+// hâliyle (Y aynalı) işlenir; arka yüz programından (delik + kesim) ÖNCE
+// çalıştırılır, çünkü kesimden sonra parçalar ayrılır.
+//
 // Bu dosya tarayıcıya bağlı değildir.
 
 import { levhaNoktasi } from './yerlesim.js';
@@ -166,6 +171,8 @@ export function levhaGcode(levha, kalinlik, cncIn = {}, bilgi = {}) {
     aktifTakim = t.no;
   };
 
+  if (bilgi.yuz === 'on') return onYuz();
+
   // ---- başlık ----
   if (post.yuzde) L.push('%');
   if (post.program) L.push(`O${1000 + (bilgi.levhaNo || 1)}`);
@@ -262,6 +269,109 @@ export function levhaGcode(levha, kalinlik, cncIn = {}, bilgi = {}) {
   return { metin: L.join('\r\n') + '\r\n', uyarilar, sure, takimlar: kullanilan };
 
   // --------------------------------------------------------------------
+  /** Ön yüz programı: cepler (en büyük freze), V kanallar, profil kanalları. */
+  function onYuz() {
+    const H = levha.h;
+    const cepIs = [], kanalIs = { v: [], profil: [] };
+    for (const yer of levha.yerlesim) {
+      const p = yer.parca;
+      if (!p.frezeler?.length) continue;
+      const nk = (px, py) => { const [x, y] = levhaNoktasi(yer, p, px - p.dx, py - p.dy); return [x, H - y]; };
+      for (const fz of p.frezeler) {
+        if (fz.tur === 'cep') {
+          const a = nk(fz.x0, fz.y0), b = nk(fz.x1, fz.y1);
+          cepIs.push({ no: p.no, x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]), derinlik: Math.min(fz.derinlik, kalinlik - 4) });
+        } else {
+          const nn = fz.noktalar.map(([x, y]) => nk(x, y));
+          (kanalIs[fz.takim] || kanalIs.v).push({ no: p.no, noktalar: fz.kapali ? [...nn, nn[0]] : nn, derinlik: Math.min(fz.derinlik, kalinlik - 4), x: nn[0][0], y: nn[0][1] });
+        }
+      }
+    }
+    if (!cepIs.length && !kanalIs.v.length && !kanalIs.profil.length) return { metin: '', uyarilar, sure: 0, takimlar: [], bos: true };
+
+    const frezeler = c.takimlar.filter((t) => t.tur === 'freze').sort((a, b) => b.cap - a.cap);
+    const cepT = frezeler[0];
+    const vT = c.takimlar.find((t) => t.tur === 'v');
+    const prT = c.takimlar.find((t) => t.tur === 'profil');
+    if (cepIs.length && cepT.cap < 12) uyarilar.push(`Shaker cebi Ø${cepT.cap} frezeyle uzun sürer: takım listesine Ø20-25 cep frezesi ekleyin (köşe yarıçapı = freze yarıçapı).`);
+    if (kanalIs.v.length && !vT) uyarilar.push('V kanal için takım listesinde "V freze" yok: kanallar düz frezeyle (köşeli) açılır.');
+    if (kanalIs.profil.length && !prT) uyarilar.push('Klasik kapak için takım listesinde "Profil bıçağı" yok: profil yerine düz kanal açılır.');
+
+    if (post.yuzde) L.push('%');
+    if (post.program) L.push(`O${2000 + (bilgi.levhaNo || 1)}`);
+    yorum(`${bilgi.baslik || 'Dolap'} - levha ${bilgi.levhaNo || 1} ON YUZ - ${levha.w}x${H}x${kalinlik}`);
+    yorum('ONCE BU PROGRAM: levhanin ON yuzu yukarida, boyuna ters cevrilmis (ust kenar alta)');
+    yorum('Sonra levhayi cevirip arka yuz programini (delik + kesim) calistirin');
+    yorum(`Sifir: levha sol-alt kose, Z0 ${c.zSifir === 'tabla' ? 'tabla yuzeyi' : 'malzeme ustu'}`);
+    yaz('G21 G90 G17');
+    g0(undefined, undefined, c.guvenliZ);
+
+    // Cepler: dıştan içe dikdörtgen halkalar, sonra orta çizgi.
+    if (cepIs.length) {
+      takim(cepT, `${cepIs.length} cep`);
+      const rc = cepT.cap / 2, adim = cepT.cap * 0.6;
+      for (const cp of enYakinSira(cepIs.map((x) => ({ ...x, x: x.x0, y: x.y0 })), konum)) {
+        yorum(`Parca ${cp.no} cep`);
+        const yari = Math.min(cp.x1 - cp.x0, cp.y1 - cp.y0) / 2;
+        const insetler = [];
+        for (let k = rc; k < yari - 1e-6; k += adim) insetler.push(k);
+        if (!insetler.length) continue;
+        for (const z of pasolar(cp.derinlik, c.pasoDerinlik)) {
+          for (const k of insetler) {
+            const rr = { x0: cp.x0 + k, y0: cp.y0 + k, x1: cp.x1 - k, y1: cp.y1 - k };
+            if (rr.x1 - rr.x0 < 0.1 || rr.y1 - rr.y0 < 0.1) {
+              // Son halka çizgiye döndü: orta çizgiyi geç.
+              const m = { x: (cp.x0 + cp.x1) / 2, y: (cp.y0 + cp.y1) / 2 };
+              const yatay = cp.x1 - cp.x0 >= cp.y1 - cp.y0;
+              const a = yatay ? [cp.x0 + yari, m.y] : [m.x, cp.y0 + yari];
+              const b = yatay ? [cp.x1 - yari, m.y] : [m.x, cp.y1 - yari];
+              g1(...a, -z, c.ilerleme); g1(...b, -z, c.ilerleme);
+              continue;
+            }
+            if (konum.z === null || konum.z > 0) { yaklas(rr.x0, rr.y0); g1(undefined, undefined, -z, c.dalis); }
+            else g1(rr.x0, rr.y0, -z, c.ilerleme);
+            dikdortgenGez(rr, -z, false);
+          }
+          // Ortada kalan şerit (halkaların arasına düşmeyen).
+          const son = insetler[insetler.length - 1];
+          const rr = { x0: cp.x0 + son, y0: cp.y0 + son, x1: cp.x1 - son, y1: cp.y1 - son };
+          if (rr.x1 > rr.x0 && rr.y1 > rr.y0) {
+            const my = (cp.y0 + cp.y1) / 2, mx = (cp.x0 + cp.x1) / 2;
+            if (rr.x1 - rr.x0 >= rr.y1 - rr.y0) { g1(rr.x0, my, -z, c.ilerleme); g1(rr.x1, my, -z, c.ilerleme); }
+            else { g1(mx, rr.y0, -z, c.ilerleme); g1(mx, rr.y1, -z, c.ilerleme); }
+          }
+        }
+        yukari();
+      }
+    }
+    // Kanallar: yol üzerinde (takım merkezi çizgide).
+    const kanalla = (liste, t, ne) => {
+      if (!liste.length) return;
+      takim(t, ne);
+      for (const k of enYakinSira(liste, konum)) {
+        yaklas(...k.noktalar[0]);
+        for (const z of pasolar(k.derinlik, c.pasoDerinlik)) {
+          g1(undefined, undefined, -z, c.dalis);
+          const yol = konum.x === k.noktalar[0][0] && konum.y === k.noktalar[0][1] ? k.noktalar : [...k.noktalar].reverse();
+          for (const [x, y] of yol.slice(1)) g1(x, y, -z, c.ilerleme);
+        }
+        yukari();
+      }
+    };
+    kanalla(kanalIs.v, vT || frezeler[frezeler.length - 1], `${kanalIs.v.length} V kanal`);
+    kanalla(kanalIs.profil, prT || vT || frezeler[frezeler.length - 1], `${kanalIs.profil.length} profil kanali`);
+
+    yukari();
+    yaz('M5');
+    g0(0, H);
+    yaz('M30');
+    if (post.yuzde) L.push('%');
+    const sure = (kesimYol / c.ilerleme + dalisYol / c.dalis + hizliYol / 12000) * 60 * 1.15;
+    const kullanilan = [...new Set([...(cepIs.length ? [cepT.no] : []), ...(kanalIs.v.length ? [(vT || frezeler[frezeler.length - 1]).no] : []),
+      ...(kanalIs.profil.length ? [(prT || vT || frezeler[frezeler.length - 1]).no] : [])])].sort((a, b) => a - b);
+    return { metin: L.join('\r\n') + '\r\n', uyarilar, sure, takimlar: kullanilan };
+  }
+
   /** Dikdörtgeni o derinlikte dolaş. ccw: saat yönü tersi. */
   function dikdortgenGez(rr, z, ccw, kopruler = null) {
     const k = ccw

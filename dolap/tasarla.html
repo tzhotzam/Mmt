@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f2ee">
+<meta name="description" content="Mutfağınızı tasarlayın: kapak modeli, renk, tezgâh ve kulp seçin; 3B görün.">
+<title>Mutfağını Tasarla</title>
+<link rel="manifest" href="tasarla.webmanifest">
+<link rel="apple-touch-icon" href="assets/ikon-tasarla-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tasarla">
+<link rel="stylesheet" href="tasarla.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🗄️</text></svg>">
+<script type="importmap">
+{ "imports": {
+    "three": "../vendor/three/three.module.min.js",
+    "three/addons/": "../vendor/three/addons/"
+} }
+</script>
+</head>
+<body>
+<div class="uygulama">
+  <header class="bas">
+    <div class="baslik">
+      <b id="proje-ad">Mutfağını tasarla</b>
+      <small id="proje-alt">Modelini, rengini ve kulpunu adım adım seç</small>
+    </div>
+    <button type="button" id="gorsel" class="ikon" aria-label="Görseli indir" title="Görseli indir">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+    </button>
+  </header>
+
+  <section class="sahne">
+    <div id="sahne-3d" class="sahne-3d"></div>
+    <div class="sahne-dugme">
+      <button type="button" id="kapak-ac" class="yuvarlak" aria-pressed="false">Kapakları aç</button>
+      <button type="button" id="ortala" class="yuvarlak" aria-label="Görünümü ortala" title="Görünümü ortala">⟲</button>
+    </div>
+    <p id="baglanti-notu" class="baglanti-notu" hidden></p>
+  </section>
+
+  <section id="cekmece" class="cekmece">
+    <button type="button" id="tutamak" class="tutamak" aria-label="Seçenekleri aç / kapat" aria-expanded="true"><i></i></button>
+    <div class="cekmece-bas">
+      <b id="adim-ad">Kapak modeli</b>
+      <button type="button" id="detay" class="detay" aria-expanded="true">Detay <span>⌃</span></button>
+    </div>
+    <nav class="adimlar" role="tablist" aria-label="Adımlar">
+      <button type="button" role="tab" data-adim="model" class="secili">Model</button>
+      <button type="button" role="tab" data-adim="renk">Kapak rengi</button>
+      <button type="button" role="tab" data-adim="govde">Gövde</button>
+      <button type="button" role="tab" data-adim="tezgah">Tezgâh</button>
+      <button type="button" role="tab" data-adim="kulp">Kulp</button>
+    </nav>
+    <div id="icerik" class="icerik"></div>
+  </section>
+
+  <footer class="alt">
+    <div class="fiyat">
+      <small>Tahmini fiyat (KDV dahil)</small>
+      <b id="fiyat">—</b>
+    </div>
+    <button type="button" id="fiyat-gizle" class="metin-dugme">Gizle</button>
+    <button type="button" id="aktar" class="ana" hidden>Programda aç</button>
+    <button type="button" id="gonder" class="ana">Gönder</button>
+  </footer>
+</div>
+<div id="bildirim" class="bildirim" role="status" aria-live="polite"></div>
+<script type="module" src="js/tasarla.js"></script>
+</body>
+</html>

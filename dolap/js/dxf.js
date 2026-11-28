@@ -9,6 +9,12 @@
 //   LEVHA                 levha sınırı (bilgi; kesilmez)
 // Delikler CIRCLE varlığıdır; çoğu CAM programı çemberi doğrudan "delme"ye
 // çevirir.
+//
+// Kapak modeli (çerçeveli, klasik, çizgili) ön yüzdedir; ayrı "ön yüz"
+// DXF'inde, levha boyuna ters çevrilmiş hâliyle (Y aynalı) verilir:
+//   ON_CEP_Z4             shaker cebi (kapalı kontur, içi boşaltılır)
+//   ON_V_Z3               V kanal (yol üzerinde)
+//   ON_PROFIL_Z6          klasik profil bıçağı (yol üzerinde)
 
 import { levhaNoktasi } from './yerlesim.js';
 import { kesimKonturu } from './kertme.js';
@@ -49,10 +55,21 @@ class Dxf {
 
 function n(v) { return Number(v).toFixed(3); }
 
+/** Levhada ön yüz işi olan parça var mı? */
+export function onYuzVar(levha) {
+  return levha.yerlesim.some((y) => y.parca.frezeler?.length);
+}
+
+/** Ön yüz katmanı adı. */
+export function frezeKatmani(f) {
+  return f.tur === 'cep' ? `ON_CEP_Z${f.derinlik}` : `ON_${f.takim === 'profil' ? 'PROFIL' : 'V'}_Z${f.derinlik}`;
+}
+
 function levhaCiz(b, levha, ox, oy, opts) {
   if (opts.levhaSiniri !== false) {
     b.cizgi([[ox, oy], [ox + levha.w, oy], [ox + levha.w, oy + levha.h], [ox, oy + levha.h]], b.kat('LEVHA', 8), true);
   }
+  if (opts.yuz === 'on') return onYuzCiz(b, levha, ox, oy, opts);
   for (const yer of levha.yerlesim) {
     const p = yer.parca;
     const x0 = ox + yer.x, y0 = oy + yer.y;
@@ -89,10 +106,31 @@ function levhaCiz(b, levha, ox, oy, opts) {
   }
 }
 
+/** Ön yüz: levha boyuna ters çevrilmiş (y → levha.h − y); kesim konturu bilgi amaçlı. */
+function onYuzCiz(b, levha, ox, oy, opts) {
+  for (const yer of levha.yerlesim) {
+    const p = yer.parca;
+    const nk = (px, py) => { const [sx, sy] = levhaNoktasi(yer, p, px, py); return [ox + sx, oy + levha.h - sy]; };
+    b.cizgi(kesimKonturu(p).map(([px, py]) => nk(px, py)), b.kat('PARCA_SINIRI', 8), true);
+    for (const f of p.frezeler || []) {
+      const kat = b.kat(frezeKatmani(f), f.tur === 'cep' ? 5 : f.takim === 'profil' ? 30 : 3);
+      if (f.tur === 'cep') {
+        b.cizgi([[f.x0, f.y0], [f.x1, f.y0], [f.x1, f.y1], [f.x0, f.y1]].map(([x, y]) => nk(x - p.dx, y - p.dy)), kat, true);
+      } else {
+        b.cizgi(f.noktalar.map(([x, y]) => nk(x - p.dx, y - p.dy)), kat, f.kapali);
+      }
+    }
+    if (opts.etiket !== false && p.frezeler?.length) {
+      const [x, y] = nk(p.kesimBoy / 2, p.kesimEn / 2);
+      b.yazi(`${p.no} ON YUZ`, x, y, Math.max(8, Math.min(30, Math.min(yer.w, yer.h) / 8)), b.kat('ETIKET', 2), yer.w < yer.h ? 90 : 0);
+    }
+  }
+}
+
 /** Tek levha. */
 export function levhaDxf(levha, opts = {}) {
   const b = new Dxf();
-  b.kat('KESIM', 1);
+  if (opts.yuz !== 'on') b.kat('KESIM', 1);
   levhaCiz(b, levha, 0, 0, opts);
   return b.bitir();
 }
@@ -100,7 +138,7 @@ export function levhaDxf(levha, opts = {}) {
 /** Birden çok levha yan yana tek dosyada (aralarında 200 mm). */
 export function levhalarDxf(levhalar, opts = {}) {
   const b = new Dxf();
-  b.kat('KESIM', 1);
+  if (opts.yuz !== 'on') b.kat('KESIM', 1);
   let ox = 0;
   for (const lv of levhalar) {
     levhaCiz(b, lv, ox, 0, opts);

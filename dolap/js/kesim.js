@@ -5,6 +5,7 @@ import { bantUzunlugu, rayBoyu } from './govde.js';
 import { yerlestirLevha } from './yerlesim.js';
 import { renkAdi } from './renkler.js';
 import { kulpAdi, KULP_MODELLERI } from './kulplar.js';
+import { KAPAK_MODELLERI } from './kapaklar.js';
 import { CAM_TURU, makineMi, evyeMi, dolguMu } from './model.js';
 
 export const MALZEME_ADI = { govde: 'Gövde', kapak: 'Kapak', arkalik: 'Arkalık', cam: 'Cam', aluminyum: 'Alüminyum' };
@@ -21,7 +22,7 @@ export function kesimListesi(parcalar, mod = 'modul') {
     const b = p.bant;
     const anahtar = [
       mod === 'modul' ? `${p.projeOnEk || ''}${p.modulNo}` : '', p.malzeme, p.renk, p.kalinlik, p.kesimBoy, p.kesimEn,
-      +b.y0 + +b.y1, +b.x0 + +b.x1, mod === 'modul' ? p.grup : '', p.pencere ? 'cam' : '', p.kontur ? JSON.stringify(p.kontur) : '',
+      +b.y0 + +b.y1, +b.x0 + +b.x1, mod === 'modul' ? p.grup : '', p.pencere ? 'cam' : '', p.kontur ? JSON.stringify(p.kontur) : '', p.desen?.model || '',
     ].join('|');
     let s = satirlar.get(anahtar);
     if (!s) {
@@ -37,6 +38,7 @@ export function kesimListesi(parcalar, mod = 'modul') {
         delik: 0,
         camli: !!p.pencere,
         kertikli: !!p.kontur,
+        desen: p.desen ? KAPAK_MODELLERI[p.desen.model]?.ad : '',
       };
       satirlar.set(anahtar, s);
     }
@@ -76,7 +78,7 @@ export function kesimCsv(satirlar, proje) {
     s.ad, s.adet, sayi(s.boy), sayi(s.en), sayi(s.kalinlik),
     proje.malzeme[s.malzeme].ad, s.renk ? renkAdi(s.renk) : '',
     s.boyBant, s.enBant, sayi(s.netBoy), sayi(s.netEn),
-    s.delik ? 'evet' : '', [s.camli ? 'camlı: pencere boydan kesilir, arkada cam lambası, iç kenar bantlı' : '', s.kertikli ? 'kolon kertmeli: kontur DXF\'te' : ''].filter(Boolean).join('; '),
+    s.delik ? 'evet' : '', [s.camli ? 'camlı: pencere boydan kesilir, arkada cam lambası, iç kenar bantlı' : '', s.kertikli ? 'kolon kertmeli: kontur DXF\'te' : '', s.desen ? `${s.desen} kapak: ön yüz frezeli` : ''].filter(Boolean).join('; '),
     s.nolar.join(' '),
   ]);
   const kac = (v) => {
@@ -269,6 +271,12 @@ export function maliyet(cozum, plan, proje) {
     const m2 = cozum.parcalar.filter((p) => p.malzeme === 'kapak').reduce((a, p) => a + (p.boy * p.en) / 1e6, 0);
     const bf = f.kapakIslem === 'lake' ? f.lakeM2 : f.membranM2;
     kalemler.push({ ad: `Kapak ${f.kapakIslem === 'lake' ? 'lake boya' : 'membran'} (fason)`, miktar: `${sayiYaz(m2)} m²`, tutar: Math.round(m2 * (bf || 0)) });
+  }
+  // Desenli kapak frezesi (shaker, klasik, çizgili): frezeli kapakların m²'si.
+  const frezeli = cozum.parcalar.filter((p) => p.frezeler?.length);
+  if (frezeli.length) {
+    const m2 = frezeli.reduce((a, p) => a + (p.boy * p.en) / 1e6, 0);
+    kalemler.push({ ad: `Kapak frezesi (${frezeli.length} ön yüz)`, miktar: `${sayiYaz(m2)} m²`, tutar: Math.round(m2 * (f.kapakFrezeM2 ?? 0)) });
   }
   if (f.fasonLevha > 0) {
     const n = Object.values(plan).reduce((a, x) => a + x.levhalar.length, 0);

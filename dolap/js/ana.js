@@ -1,16 +1,17 @@
 // Dolap programının arayüzü: proje durumu → hesap → çizim.
 
-import { varsayilanProje, modul, LEVHA_HAZIR, kapakTuru, ALT_TURLERI, BOY_TURLERI, UST_TURLERI, ENGEL_TURLERI, engel, makineMi, bolmeliOlabilir, bolumler } from './model.js';
+import { varsayilanProje, modul, LEVHA_HAZIR, kapakTuru, ALT_TURLERI, BOY_TURLERI, UST_TURLERI, ENGEL_TURLERI, engel, makineMi, bolmeliOlabilir, bolumler, projeBirlestir } from './model.js';
 import { cepheSvg, etiketlerHtml, teklifHtml, kesimListesiHtml, maliyetRaporuHtml } from './teknik.js';
 import { uretimCoz } from './uretim.js';
-import { KULP_MODELLERI, KULP_RENKLERI } from './kulplar.js';
+import { KULP_MODELLERI, KULP_RENKLERI, kulpSvg } from './kulplar.js';
 import { gruplar as renkGruplari, renkAdi, renkCss, renkBul, renkAra, ozelRenkleriKaydet } from './renkler.js';
 import { projeyiCoz } from './govde.js';
 import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListesi, teklifHesapla, stokAnahtari, modulFiyatlari, MALZEME_ADI } from './kesim.js';
 import { levhaGcode, POSTLAR, CNC_VARSAYILAN, sureYaz } from './gcode.js';
 import { KATALOG, katalogOzel, boslukDoldur, STANDART } from './katalog.js';
 import { eklenirseTasar, kalanYer, kolonModu } from './mekan.js';
-import { levhaDxf, levhalarDxf } from './dxf.js';
+import { levhaDxf, levhalarDxf, onYuzVar } from './dxf.js';
+import { KAPAK_MODELLERI, desenSvg } from './kapaklar.js';
 import { olustur3d } from './onizleme3d.js';
 import { parcaCiz, levhaCiz, DELIK_RENK, DELIK_AD } from './cizim2d.js';
 
@@ -40,34 +41,7 @@ function yukle() {
   return varsayilanProje();
 }
 
-/** Eski/eksik kayıtları güncel varsayılanlarla tamamlar. */
-function birlestir(kayit) {
-  const v = varsayilanProje();
-  const derin = (a, b) => {
-    for (const k of Object.keys(b || {})) {
-      if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') derin(a[k], b[k]);
-      else if (b[k] !== undefined) a[k] = b[k];
-    }
-    return a;
-  };
-  const { moduller, ...geri } = kayit || {};
-  const p = derin(v, geri);
-  // Eski kayıt: kulp aralığı → kulp modeli (0 = kulpsuz).
-  if (kayit && !kayit.kulp && kayit.kulpAraligi !== undefined) {
-    p.kulp = kayit.kulpAraligi > 0 ? { model: 'cubuk', aralik: kayit.kulpAraligi, renk: 'inox' } : { model: 'yok', aralik: 128, renk: 'inox' };
-  }
-  // Mekân bilgisi olmayan eski kayıt: örnek pencere eklenmesin, duvar dolaplara göre.
-  if (kayit && !kayit.mekan) {
-    const alt = (moduller || []).filter((m) => m && m.tip !== 'ust').reduce((a, m) => a + (m.w || 0), 0);
-    p.mekan = { tip: 'duz', duvarA: Math.max(1000, alt), duvarB: 2400, tavan: 2700, engeller: [] };
-  }
-  if (Array.isArray(moduller)) {
-    p.moduller = moduller
-      .filter((m) => m && ['alt', 'ust', 'boy'].includes(m.tip))
-      .map((m) => ({ ...modul(m.tip), ...m }));
-  }
-  return p;
-}
+const birlestir = projeBirlestir;
 
 let saklaZaman = 0;
 function sakla() {
@@ -105,6 +79,7 @@ function hesapla() {
   kartelaCiz();
   artikCiz();
   kulpCiz();
+  desenCiz();
   ekProjeCiz();
   katalogCiz();
   gcodeCiz();
@@ -386,7 +361,7 @@ function takimCiz() {
     const d = document.createElement('div');
     d.className = 'takim-satir';
     d.innerHTML = `<span>T${t.no}</span>
-      <select aria-label="Tür"><option value="freze">Freze</option><option value="matkap">Matkap</option></select>
+      <select aria-label="Tür"><option value="freze">Freze</option><option value="matkap">Matkap</option><option value="v">V freze (90°)</option><option value="profil">Kapak profil bıçağı</option></select>
       <input type="number" min="1" max="40" step="0.5" aria-label="Çap (mm)">
       <button type="button" class="ghost tehlike">Sil</button>`;
     const [sel, inp, sil] = [d.querySelector('select'), d.querySelector('input'), d.querySelector('button')];
@@ -405,9 +380,9 @@ $('#takim-ekle').addEventListener('click', () => {
   hesapla();
 });
 
-function levhaGcodeUret(anahtar, i) {
+function levhaGcodeUret(anahtar, i, yuz) {
   const x = plan[anahtar];
-  return levhaGcode(x.levhalar[i], x.kalinlik, cncAyar(), { baslik: `${proje.ad} ${x.ad}`, levhaNo: i + 1 });
+  return levhaGcode(x.levhalar[i], x.kalinlik, cncAyar(), { baslik: `${proje.ad} ${x.ad}`, levhaNo: i + 1, yuz });
 }
 
 function gcodeCiz() {
@@ -434,6 +409,18 @@ function gcodeCiz() {
       b.textContent = `Levha ${i + 1} · ${sureYaz(r.sure)}`;
       b.title = `Takımlar: ${r.takimlar.map((t) => 'T' + t).join(', ')}`;
       b.addEventListener('click', () => indir(`${dosyaAdi()}_${dosyaParcasi(x)}_levha${i + 1}.${post.uzanti}`, levhaGcodeUret(anahtar, i).metin, 'text/plain'));
+      if (onYuzVar(lv)) {
+        // Ön yüz programı önce çalışır; düğmesi arka yüzden önce gelir.
+        const on = levhaGcodeUret(anahtar, i, 'on');
+        on.uyarilar.forEach((u) => uyari.add(u));
+        const o = document.createElement('button');
+        o.type = 'button';
+        o.className = 'onyuz';
+        o.textContent = `Levha ${i + 1} ön yüz · ${sureYaz(on.sure)}`;
+        o.title = 'Önce bu: levhanın ön yüzü yukarıda, boyuna ters çevrilmiş. Sonra levhayı çevirip arka yüz programı.';
+        o.addEventListener('click', () => indir(`${dosyaAdi()}_${dosyaParcasi(x)}_levha${i + 1}_ON_YUZ.${post.uzanti}`, levhaGcodeUret(anahtar, i, 'on').metin, 'text/plain'));
+        d.appendChild(o);
+      }
       d.appendChild(b);
     });
     kap.appendChild(d);
@@ -731,14 +718,6 @@ function yolYaz(yol, v) {
 
 // ------------------------------------------------------------ kulp
 
-const KULP_SEKIL = {
-  cubuk: (r) => `<rect x="6" y="19" width="52" height="6" rx="3" fill="${r}"/><rect x="12" y="25" width="4" height="9" fill="${r}"/><rect x="48" y="25" width="4" height="9" fill="${r}"/>`,
-  dugme: (r) => `<circle cx="32" cy="22" r="9" fill="${r}"/>`,
-  profil: (r) => `<rect x="4" y="8" width="56" height="7" fill="${r}"/><rect x="4" y="15" width="56" height="25" fill="none" stroke="#8a8f96"/>`,
-  gola: (r) => `<rect x="4" y="6" width="56" height="9" fill="#111"/><rect x="4" y="14" width="56" height="2" fill="${r}"/><rect x="4" y="18" width="56" height="22" fill="none" stroke="#8a8f96"/>`,
-  basac: () => `<rect x="10" y="6" width="44" height="34" fill="none" stroke="#8a8f96"/><circle cx="32" cy="23" r="6" fill="none" stroke="#6b7280" stroke-dasharray="2 2"/>`,
-  yok: () => `<rect x="10" y="6" width="44" height="34" fill="none" stroke="#8a8f96"/>`,
-};
 
 function kulpCiz() {
   const kap = $('#kulp-kartlar');
@@ -750,11 +729,30 @@ function kulpCiz() {
     b.type = 'button';
     b.className = 'kulp-kart' + (k.model === id ? ' secili' : '');
     // Açık renk kapak zemini: siyah kulp da görünsün.
-    b.innerHTML = `<svg viewBox="0 0 64 44" aria-hidden="true"><rect x="2" y="2" width="60" height="40" rx="3" fill="#e9e5dd"/>${KULP_SEKIL[id](renk)}</svg><span>${kac(mdl.ad)}</span>`;
+    b.innerHTML = `${kulpSvg(id, renk)}<span>${kac(mdl.ad)}</span>`;
     b.addEventListener('click', () => { proje.kulp = { ...k, model: id }; hesapla(); });
     kap.appendChild(b);
   }
   for (const el of $$('[data-kulp]')) el.hidden = k.model !== el.dataset.kulp;
+}
+
+// ------------------------------------------------------------ kapak modeli
+
+function desenCiz() {
+  const kap = $('#desen-kartlar');
+  const a = proje.kapakDesen || { model: 'duz' };
+  const renk = renkBul(proje.malzeme.kapak.renk)?.hex || '#e9e6df';
+  kap.innerHTML = '';
+  for (const [id, mdl] of Object.entries(KAPAK_MODELLERI)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'kulp-kart' + (a.model === id ? ' secili' : '');
+    b.title = mdl.aciklama;
+    b.innerHTML = `${desenSvg(id, renk)}<span>${kac(mdl.ad)}</span>`;
+    b.addEventListener('click', () => { proje.kapakDesen = { ...a, model: id }; hesapla(); });
+    kap.appendChild(b);
+  }
+  for (const el of $$('[data-desen]')) el.hidden = !el.dataset.desen.split(' ').includes(a.model);
 }
 
 // ------------------------------------------------------------ kendi renklerim
@@ -1165,6 +1163,7 @@ function kesimTablosu() {
     html += `<tr data-no="${s.nolar[0]}" class="${sec}"><td class="ad">${kac(s.ad)}` +
       (durum.liste === 'toplu' || s.malzeme !== 'govde' ? ` <span class="malz">${MALZEME_ADI[s.malzeme]}</span>` : '') +
       (s.camli ? '<span class="cam-etiket">camlı</span>' : '') +
+      (s.desen ? `<span class="cam-etiket">${kac(s.desen.toLowerCase())}</span>` : '') +
       (s.malzeme === 'kapak' && s.renk ? `<br><span class="malz"><i class="renk-nokta" style="background:${renkBul(s.renk).hex}"></i>${kac(renkAdi(s.renk))}</span>` : '') +
       `</td><td>${s.adet}</td><td>${sayi(s.boy)}</td><td>${sayi(s.en)}</td><td>${s.kalinlik}</td>` +
       `<td>${s.boyBant}/${s.enBant}</td></tr>`;
@@ -1235,6 +1234,17 @@ function levhaOzeti() {
       indir(`${dosyaAdi()}_${dosyaParcasi(x)}_tum_levhalar.dxf`, levhalarDxf(x.levhalar, dxfSecenek()), 'application/dxf');
     });
     dug.appendChild(b);
+    if (x.levhalar.some(onYuzVar)) {
+      // Desenli kapak: ön yüz frezeleri ayrı dosyada (levha ters çevrilmiş).
+      const o = document.createElement('button');
+      o.type = 'button';
+      o.textContent = `${x.anahtar !== x.malzeme ? renkAdi(x.renk) : MALZEME_ADI[x.malzeme]} · ön yüz frezesi DXF`;
+      o.title = 'Kapak modeli (cep, V kanal, profil); levha boyuna ters çevrilmiş hâlde. Önce bu işlenir.';
+      o.addEventListener('click', () => {
+        indir(`${dosyaAdi()}_${dosyaParcasi(x)}_ON_YUZ.dxf`, levhalarDxf(x.levhalar, { ...dxfSecenek(), yuz: 'on' }), 'application/dxf');
+      });
+      dug.appendChild(o);
+    }
   }
   const sel = $('#levha-malzeme');
   sel.innerHTML = '';

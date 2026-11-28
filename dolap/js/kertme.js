@@ -110,6 +110,9 @@ function parcayiKert(p, h, kertikler) {
       .map((k) => ({ x0: Math.max(k.x0, R.x0) - R.x0, x1: Math.min(k.x1, R.x1) - R.x0, y0: Math.max(k.y0, R.y0) - R.y0, y1: Math.min(k.y1, R.y1) - R.y0 }))
       .filter((k) => k.x1 - k.x0 > E && k.y1 - k.y0 > E);
     q.kertme = true;
+    // Kertilen kapakta ön yüz deseni tutmaz: düz bırakılır.
+    delete q.desen;
+    delete q.frezeler;
     // Oyuğa düşen delikleri sil.
     q.delikler = q.delikler.filter((d) => !q.kertikler.some((k) =>
       d.x > k.x0 - d.cap / 2 - 2 && d.x < k.x1 + d.cap / 2 + 2 && d.y > k.y0 - d.cap / 2 - 2 && d.y < k.y1 + d.cap / 2 + 2));

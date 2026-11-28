@@ -21,6 +21,7 @@ const path = require('node:path');
 const KOK = path.join(__dirname, '..');
 const ADRES = 'app://cnc/index.html';
 const DOLAP_ADRES = 'app://cnc/dolap/index.html';
+const TASARLA_ADRES = 'app://cnc/dolap/tasarla.html';
 
 const TURLER = {
   '.html': 'text/html; charset=utf-8',
@@ -112,6 +113,7 @@ function menuKur() {
       submenu: [
         { label: 'Duvar paneli', accelerator: 'CmdOrCtrl+1', click: () => pencere?.loadURL(ADRES) },
         { label: 'Dolap tasarım', accelerator: 'CmdOrCtrl+2', click: () => pencere?.loadURL(DOLAP_ADRES) },
+        { label: 'Müşteri ekranı (Mutfağını Tasarla)', accelerator: 'CmdOrCtrl+3', click: () => pencere?.loadURL(TASARLA_ADRES) },
       ],
     },
     {

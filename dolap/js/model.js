@@ -2,6 +2,7 @@
 // Bütün ölçüler milimetredir. Bu dosya tarayıcıya bağlı değildir.
 
 import { CNC_VARSAYILAN } from './gcode.js';
+import { KAPAK_DESEN_VARSAYILAN } from './kapaklar.js';
 
 /** Hırdavat delme ölçüleri. Üretici kataloğuna göre değiştirilebilir. */
 let sayac = 0;
@@ -135,6 +136,8 @@ export function varsayilanProje() {
     baglanti: 'minifix',           // minifix | kavela | minifix+kavela | vida
     kapakBosluk: 3,
     kulp: { model: 'cubuk', aralik: 128, renk: 'inox' },   // kulplar.js: cubuk | dugme | profil | gola | basac | yok
+    // Kapak modeli (ön yüz frezesi), kapaklar.js: duz | cerceve | klasik | hat | yatay | dikey
+    kapakDesen: { ...KAPAK_DESEN_VARSAYILAN },
     ayakYukseklik: 100,
     baza: true,
     ustAltKot: 1450,                // üst dolapların yerden alt kotu
@@ -151,6 +154,7 @@ export function varsayilanProje() {
       tutkalKg: 180, tutkalGrBantM: 5, tutkalGrKavela: 2,   // bant tutkalı g/m, kavela tutkalı g/adet
       montajVidasi: 0.4,                                    // ₺/adet; %10 fire eklenir
       kapakIslem: 'yok', lakeM2: 1400, membranM2: 950,      // kapak fasonu (tek yüz m²)
+      kapakFrezeM2: 300,                                    // desenli kapak frezesi (kapak m²)
       fasonLevha: 0,                                        // dışarıda ebatlama / CNC (₺/levha)
     },
     // Müşteri teklifi: işçilik modül başına, montaj götürü, kâr ve KDV yüzde.
@@ -183,6 +187,7 @@ export function modul(tip, ozel = {}) {
     mentese: 'sol',                // tek kapakta menteşe tarafı
     kapakRenk: '',                 // boş = projenin kapak rengi
     kulpModel: '',                 // boş = projenin kulpu
+    kapakDesen: '',                // boş = projenin kapak modeli
     cam: 'yok',                    // yok | cerceve (MDF + cam, CNC) | aluminyum (hazır)
     altTur: 'normal',              // alt: normal | evye | firin | bulasik | bulasikSolo | camasir
     boyTur: 'normal',              // boy: normal | firin | buzdolabi
@@ -274,4 +279,33 @@ export function dogrula(proje) {
     }
   }
   return uyarilar;
+}
+
+/** Eski/eksik kayıtları güncel varsayılanlarla tamamlar. */
+export function projeBirlestir(kayit) {
+  const v = varsayilanProje();
+  const derin = (a, b) => {
+    for (const k of Object.keys(b || {})) {
+      if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') derin(a[k], b[k]);
+      else if (b[k] !== undefined) a[k] = b[k];
+    }
+    return a;
+  };
+  const { moduller, ...geri } = kayit || {};
+  const p = derin(v, geri);
+  // Eski kayıt: kulp aralığı → kulp modeli (0 = kulpsuz).
+  if (kayit && !kayit.kulp && kayit.kulpAraligi !== undefined) {
+    p.kulp = kayit.kulpAraligi > 0 ? { model: 'cubuk', aralik: kayit.kulpAraligi, renk: 'inox' } : { model: 'yok', aralik: 128, renk: 'inox' };
+  }
+  // Mekân bilgisi olmayan eski kayıt: örnek pencere eklenmesin, duvar dolaplara göre.
+  if (kayit && !kayit.mekan) {
+    const alt = (moduller || []).filter((m) => m && m.tip !== 'ust').reduce((a, m) => a + (m.w || 0), 0);
+    p.mekan = { tip: 'duz', duvarA: Math.max(1000, alt), duvarB: 2400, tavan: 2700, engeller: [] };
+  }
+  if (Array.isArray(moduller)) {
+    p.moduller = moduller
+      .filter((m) => m && ['alt', 'ust', 'boy'].includes(m.tip))
+      .map((m) => ({ ...modul(m.tip), ...m }));
+  }
+  return p;
 }

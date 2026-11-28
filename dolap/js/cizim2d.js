@@ -71,6 +71,29 @@ export function parcaCiz(canvas, p) {
     c.textAlign = 'center';
     c.fillText(`pencere ${fmt(r.x1 - r.x0)} × ${fmt(r.y1 - r.y0)} · cam lambası ${p.lamba.derinlik} mm`, X((r.x0 + r.x1) / 2 - p.dx), Y((r.y0 + r.y1) / 2 - p.dy));
   }
+  // Ön yüz frezesi (kapak modeli): arka yüzden bakıldığı için kesik çizgi.
+  if (p.frezeler?.length) {
+    c.save();
+    c.setLineDash([6, 4]);
+    c.strokeStyle = '#f59e0b';
+    for (const f of p.frezeler) {
+      c.lineWidth = Math.max(1.2, (f.en || 2) * s);
+      c.beginPath();
+      const nn = f.tur === 'cep' ? [[f.x0, f.y0], [f.x1, f.y0], [f.x1, f.y1], [f.x0, f.y1]] : f.noktalar;
+      nn.forEach(([x, y], i) => {
+        const px = X(Math.max(0, Math.min(p.boy, x)) - p.dx), py = Y(Math.max(0, Math.min(p.en, y)) - p.dy);
+        if (i) c.lineTo(px, py); else c.moveTo(px, py);
+      });
+      if (f.tur === 'cep' || f.kapali) c.closePath();
+      if (f.tur === 'cep') { c.fillStyle = 'rgba(245,158,11,.10)'; c.fill(); c.lineWidth = 1.4; }
+      c.stroke();
+    }
+    c.restore();
+    c.fillStyle = '#f59e0b';
+    c.font = '11px system-ui, sans-serif';
+    c.textAlign = 'right';
+    c.fillText('ön yüz frezesi (kesik): ayrı ön yüz programı', X(p.kesimBoy), Y(p.kesimEn) - 6);
+  }
   for (const d of p.delikler) {
     const x = X(d.x - p.dx), y = Y(d.y - p.dy);
     c.beginPath();

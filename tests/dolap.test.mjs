@@ -16,7 +16,10 @@ import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListes
 import { levhaDxf, levhalarDxf, delikKatmani } from '../dolap/js/dxf.js';
 import { KATALOG, renkBul, renkAdi, renkCss, renkAra, gruplar, ozelRenkleriKaydet } from '../dolap/js/renkler.js';
 import { DEKORLAR } from '../dolap/js/kastamonu.js';
-import { kulpAyari, KULP_MODELLERI } from '../dolap/js/kulplar.js';
+import { kulpAyari, KULP_MODELLERI, kulpSvg } from '../dolap/js/kulplar.js';
+import { KAPAK_MODELLERI, desenAyari, desenUret, desenSvg } from '../dolap/js/kapaklar.js';
+import { onYuzVar } from '../dolap/js/dxf.js';
+import { projeBirlestir } from '../dolap/js/model.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -1021,6 +1024,121 @@ test('kulp modelleri: delik, hırdavat, modül kulpu, eski kulp aralığı', () 
   const kap = projeyiCoz(varsayilanProje()).parcalar.find((q) => q.grup === 'kapak' && q.hareket?.tip === 'kapak');
   assert.equal(kap.kulp.noktalar.length, 2);
   for (const [x, y] of kap.kulp.noktalar) assert.ok(x > 0 && x < kap.kutu.sx && y > 0 && y < kap.kutu.sy);
+});
+
+test('kapak modelleri: ön yüz frezesi parçanın içinde, kapak ve çekmece önünde', () => {
+  for (const model of Object.keys(KAPAK_MODELLERI)) {
+    const p = varsayilanProje();
+    p.kapakDesen = { ...p.kapakDesen, model };
+    const c = projeyiCoz(p);
+    const onler = c.parcalar.filter((q) => (q.grup === 'kapak' || q.grup === 'cekmeceOn') && !q.cam && q.hareket);
+    const desenli = c.parcalar.filter((q) => q.frezeler?.length);
+    if (model === 'duz') { assert.equal(desenli.length, 0); continue; }
+    assert.ok(desenli.length >= onler.length - 2, `${model}: ${desenli.length}/${onler.length}`);
+    for (const q of desenli) {
+      assert.ok(q.malzeme === 'kapak', `${model}: ${q.ad} kapak malzemesi değil`);
+      assert.ok(!q.cam, 'camlı kapağa desen konmaz');
+      for (const f of q.frezeler) {
+        assert.equal(f.yuz, 'on');
+        const nn = f.tur === 'cep' ? [[f.x0, f.y0], [f.x1, f.y1]] : f.noktalar;
+        // Açık V kanalın uçları kenardan 2 mm taşabilir; gerisi parçanın içinde.
+        for (const [x, y] of nn) assert.ok(x >= -2.01 && x <= q.boy + 2.01 && y >= -2.01 && y <= q.en + 2.01, `${model} ${q.ad} freze dışarıda`);
+        if (f.tur === 'cep') assert.ok(f.x1 - f.x0 >= 60 && f.y1 - f.y0 >= 60, 'cep en az 60 mm');
+        assert.ok(f.derinlik < q.kalinlik - 4);
+      }
+    }
+    // Camlı kapak düz kalır (vitrin).
+    assert.ok(c.parcalar.filter((q) => q.pencere).every((q) => !q.frezeler));
+  }
+  // Klasik: uzun kapakta iki panel, kısa kapakta bir.
+  const d = desenUret({ ...desenAyari(null, {}), model: 'klasik' }, 450, 1500);
+  assert.equal(d.kanallar.length, 2);
+  assert.equal(desenUret({ ...desenAyari(null, {}), model: 'klasik' }, 450, 700).kanallar.length, 1);
+  // Dar çekmece önünde çerçeve küçülür ya da hiç konmaz.
+  assert.equal(desenUret({ ...desenAyari(null, {}), model: 'cerceve' }, 450, 100), null);
+  // Modül kendi modelini seçebilir.
+  const p = varsayilanProje();
+  p.kapakDesen.model = 'cerceve';
+  p.moduller[1].kapakDesen = 'duz';
+  const c = projeyiCoz(p);
+  assert.ok(c.parcalar.filter((q) => q.modulNo === 2).every((q) => !q.frezeler));
+  assert.ok(c.parcalar.some((q) => q.modulNo === 1 && q.frezeler));
+  // Kesim listesi, maliyet.
+  const kl = kesimListesi(c.parcalar, 'toplu');
+  assert.ok(kl.some((s) => s.desen === 'Çerçeveli'));
+  assert.ok(kesimCsv(kl, p).includes('Çerçeveli kapak: ön yüz frezeli'));
+  const plan = levhaPlani(c.parcalar, p);
+  assert.ok(maliyet(c, plan, p).kalemler.some((k) => k.ad.startsWith('Kapak frezesi') && k.tutar > 0));
+  // Önizleme çizimleri.
+  for (const id of Object.keys(KAPAK_MODELLERI)) assert.ok(desenSvg(id, '#333333').startsWith('<svg'));
+  assert.ok(kulpSvg('cubuk', '#000').includes('<svg'));
+  assert.ok(cepheSvg(c, p).includes('stroke="#777"'));
+});
+
+test('kapak modeli CNC: ön yüz programı aynalı, ayrı takımlar, DXF katmanları', () => {
+  const p = varsayilanProje();
+  p.kapakDesen.model = 'cerceve';
+  p.cnc.takimlar.push({ no: 4, tur: 'freze', cap: 20 }, { no: 5, tur: 'v', cap: 12 });
+  const c = projeyiCoz(p);
+  const plan = levhaPlani(c.parcalar, p);
+  const kapak = Object.values(plan).find((x) => x.malzeme === 'kapak' && x.levhalar.some(onYuzVar));
+  assert.ok(kapak, 'ön yüz işi olan kapak levhası yok');
+  const lv = kapak.levhalar.find(onYuzVar);
+  const on = levhaGcode(lv, kapak.kalinlik, p.cnc, { yuz: 'on' });
+  assert.ok(!on.bos && on.metin.includes('ON YUZ'));
+  assert.deepEqual(on.takimlar, [4], 'cep en büyük frezeyle açılır');
+  assert.ok(!on.uyarilar.some((u) => u.includes('uzun sürer')));
+  // Ön yüz programında kesim (tam derinlik) yok; arka yüz programı kesimi yapar.
+  assert.ok(levhaGcode(lv, kapak.kalinlik, p.cnc, {}).metin.includes('Z-18.3'));
+  const zler = [...on.metin.matchAll(/Z(-[\d.]+)/g)].map((m) => +m[1]);
+  assert.ok(Math.min(...zler) >= -4.001, `ön yüzde en derin ${Math.min(...zler)}`);
+  // Aynalama: ön yüz cebi, levhada parçanın Y'si ters çevrilmiş yerinde.
+  const yer = lv.yerlesim.find((y) => y.parca.frezeler?.length);
+  const f = yer.parca.frezeler[0];
+  const [, y0] = levhaNoktasi(yer, yer.parca, f.x0 - yer.parca.dx, f.y0 - yer.parca.dy);
+  const [, y1] = levhaNoktasi(yer, yer.parca, f.x1 - yer.parca.dx, f.y1 - yer.parca.dy);
+  const ys = [...on.metin.matchAll(/Y([\d.]+)/g)].map((m) => +m[1]);
+  const hedef = [lv.h - y0, lv.h - y1];
+  assert.ok(ys.some((y) => hedef.some((h) => Math.abs(Math.abs(y - h) - 10) < 0.01)), 'aynalı Y bulunamadı (cep + Ø20 yarıçap)');
+  // V kanal ve profil: tanımlı takımla.
+  p.kapakDesen.model = 'yatay';
+  const c2 = projeyiCoz(p);
+  const plan2 = levhaPlani(c2.parcalar, p);
+  const k2 = Object.values(plan2).find((x) => x.levhalar.some(onYuzVar));
+  const on2 = levhaGcode(k2.levhalar.find(onYuzVar), k2.kalinlik, p.cnc, { yuz: 'on' });
+  assert.deepEqual(on2.takimlar, [5]);
+  assert.ok(!on2.uyarilar.length, on2.uyarilar.join());
+  // Düz kapakta ön yüz programı boş.
+  const p3 = varsayilanProje();
+  const plan3 = levhaPlani(projeyiCoz(p3).parcalar, p3);
+  for (const x of Object.values(plan3)) for (const l of x.levhalar) assert.ok(!onYuzVar(l));
+  // DXF: ön yüz katmanları ayrı dosyada; normal DXF'te yok.
+  const dOn = levhaDxf(lv, { yuz: 'on' });
+  assert.ok(dOn.includes('ON_CEP_Z4') && !dOn.includes('\nKESIM\r'));
+  assert.ok(!levhaDxf(lv).includes('ON_CEP'));
+});
+
+test('müşteri ekranı: ayrı uygulama (kendi manifesti), proje birleştirme', () => {
+  const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const oku = (f) => fs.readFileSync(path.join(kok, f), 'utf8');
+  const t = JSON.parse(oku('dolap/tasarla.webmanifest'));
+  const d = JSON.parse(oku('dolap/dolap.webmanifest'));
+  const panel = JSON.parse(oku('manifest.webmanifest'));
+  assert.notEqual(t.id, d.id);
+  assert.notEqual(t.name, panel.name);
+  assert.notEqual(d.name, panel.name);
+  assert.equal(t.start_url, './tasarla.html');
+  for (const m of [t, d]) for (const i of m.icons) assert.ok(fs.existsSync(path.join(kok, 'dolap', i.src)), i.src);
+  assert.ok(oku('dolap/tasarla.html').includes('href="tasarla.webmanifest"'));
+  assert.ok(oku('dolap/index.html').includes('href="dolap.webmanifest"'));
+  assert.ok(oku('dolap/index.html').includes('href="tasarla.html"'));
+  // Müşteri ekranında üretim (CNC, kesim) yok.
+  assert.ok(!/gcode|dxf|teknik/i.test(oku('dolap/js/tasarla.js').replace(/^\/\/.*$/gm, '').match(/from '[^']+'/g).join(' ')));
+  // Eski kayıt birleşir: kapak modeli ve kulp varsayılanla tamamlanır.
+  const b = projeBirlestir({ kulpAraligi: 0, moduller: [{ tip: 'alt', w: 600 }] });
+  assert.equal(b.kulp.model, 'yok');
+  assert.equal(b.kapakDesen.model, 'duz');
+  assert.equal(b.moduller[0].kapakDesen, '');
 });
 
 console.log('çıktılar');

@@ -6,7 +6,8 @@
 <meta name="theme-color" content="#111418">
 <meta name="description" content="Mutfak ve mobilya dolabı tasarlar; kesim listesi, levha yerleşimi ve delikli DXF çıkarır.">
 <title>Dolap Tasarım</title>
-<link rel="manifest" href="../manifest.webmanifest">
+<link rel="manifest" href="dolap.webmanifest">
+<link rel="apple-touch-icon" href="assets/ikon-dolap-192.png">
 <link rel="stylesheet" href="../app.css">
 <link rel="stylesheet" href="dolap.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🗄️</text></svg>">
@@ -25,6 +26,7 @@
     <div class="ust-dugmeler">
       <button type="button" id="geri-al" class="ghost kucuk" title="Geri al (Ctrl+Z)" aria-label="Geri al" disabled>↶</button>
       <button type="button" id="yinele" class="ghost kucuk" title="Yinele (Ctrl+Y)" aria-label="Yinele" disabled>↷</button>
+      <a class="gecis" href="tasarla.html" target="_blank" rel="noopener" title="Müşteriye gösterilecek ayrı uygulama: model, renk, kulp seçimi">Müşteri ekranı ↗</a>
       <a class="gecis" href="../index.html">Panel programı →</a>
     </div>
   </div>
@@ -201,6 +203,17 @@
               <option value="yok">Kapaksız (açık raf)</option>
             </select>
           </label>
+          <label data-goster="kapakli">Kapak modeli
+            <select data-m="kapakDesen">
+              <option value="">Projenin modeli</option>
+              <option value="duz">Düz</option>
+              <option value="cerceve">Çerçeveli</option>
+              <option value="klasik">Klasik</option>
+              <option value="hat">Hatlı</option>
+              <option value="yatay">Yatay çizgili</option>
+              <option value="dikey">Dikey lamel</option>
+            </select>
+          </label>
           <label data-goster="kapakli">Kulp
             <select data-m="kulpModel">
               <option value="">Projenin kulpu</option>
@@ -270,6 +283,19 @@
           <small>yerden</small></label>
         <label class="check"><input type="checkbox" data-yol="baza"> Baza</label>
         <label class="check"><input type="checkbox" data-yol="tezgah"> Tezgâh (görsel)</label>
+      </div>
+      <div class="kartela-kutu">
+        <div class="kartela-bas"><b>Kapak modeli</b></div>
+        <div id="desen-kartlar" class="kulp-kartlar"></div>
+        <div class="grid">
+          <label data-desen="cerceve klasik hat">Çerçeve eni (mm) <input type="number" data-yol="kapakDesen.cerceve" min="30" max="150" step="5"></label>
+          <label data-desen="yatay">Çizgi aralığı (mm) <input type="number" data-yol="kapakDesen.aralik" min="30" max="400" step="5"></label>
+          <label data-desen="dikey">Lamel aralığı (mm) <input type="number" data-yol="kapakDesen.lamel" min="15" max="150" step="5"></label>
+          <label data-desen="cerceve">Cep derinliği (mm) <input type="number" data-yol="kapakDesen.cepDerinlik" min="2" max="8" step="0.5"></label>
+        </div>
+        <p class="hint">Desenli kapak ön yüzden frezelenir: lake ya da membran kaplanacak ham MDF'de yapılır (melaminde freze
+          yeri açık kalır). CNC'de her levhaya ayrıca "ön yüz" programı / DXF'i çıkar; önce o çalışır, levha çevrilip delik ve
+          kesim yapılır. Bir modülün kapak modeli, modül ayarlarından ayrıca değiştirilebilir.</p>
       </div>
       <div class="kartela-kutu">
         <div class="kartela-bas"><b>Kulp</b></div>
@@ -497,6 +523,8 @@
           </label>
           <label>Lake (₺/m²) <input type="number" data-yol="fiyat.lakeM2" min="0" step="10"></label>
           <label>Membran (₺/m²) <input type="number" data-yol="fiyat.membranM2" min="0" step="10"></label>
+          <label>Kapak frezesi (₺/m²) <input type="number" data-yol="fiyat.kapakFrezeM2" min="0" step="10">
+            <small>çerçeveli, klasik, çizgili</small></label>
           <label>Ebatlama / CNC fason (₺/levha) <input type="number" data-yol="fiyat.fasonLevha" min="0" step="10">
             <small>0 = kendi atölyende</small></label>
         </div>

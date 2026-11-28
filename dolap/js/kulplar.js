@@ -43,3 +43,17 @@ export function kulpAdi(k) {
   if (k.model === 'basac') return 'Bas-aç mekanizması';
   return 'Kulpsuz';
 }
+
+// Kulp kartı çizimi (64 × 44), açık kapak zemini üzerinde.
+const KULP_SEKIL = {
+  cubuk: (r) => `<rect x="6" y="19" width="52" height="6" rx="3" fill="${r}"/><rect x="12" y="25" width="4" height="9" fill="${r}"/><rect x="48" y="25" width="4" height="9" fill="${r}"/>`,
+  dugme: (r) => `<circle cx="32" cy="22" r="9" fill="${r}"/>`,
+  profil: (r) => `<rect x="4" y="8" width="56" height="7" fill="${r}"/><rect x="4" y="15" width="56" height="25" fill="none" stroke="#8a8f96"/>`,
+  gola: (r) => `<rect x="4" y="6" width="56" height="9" fill="#111"/><rect x="4" y="14" width="56" height="2" fill="${r}"/><rect x="4" y="18" width="56" height="22" fill="none" stroke="#8a8f96"/>`,
+  basac: () => `<rect x="10" y="6" width="44" height="34" fill="none" stroke="#8a8f96"/><circle cx="32" cy="23" r="6" fill="none" stroke="#6b7280" stroke-dasharray="2 2"/>`,
+  yok: () => `<rect x="10" y="6" width="44" height="34" fill="none" stroke="#8a8f96"/>`,
+};
+
+export function kulpSvg(model, renk) {
+  return `<svg viewBox="0 0 64 44" aria-hidden="true"><rect x="2" y="2" width="60" height="40" rx="3" fill="#e9e5dd"/>${(KULP_SEKIL[model] || KULP_SEKIL.yok)(renk)}</svg>`;
+}
