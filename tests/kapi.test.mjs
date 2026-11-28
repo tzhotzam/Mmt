@@ -1,0 +1,145 @@
+// Kapı Tasarla (kapi/) testleri: node tests/kapi.test.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  KAPI_MODELLERI, PERVAZLAR, KOLLAR, KILITLER, RENKLER, varsayilanKapi, kapiBirlestir, kapiHesapla,
+  kanatDeseni, kanatParcasi, kanatLevhasi, menteseler, KANAT_KALINLIK,
+} from '../kapi/js/kapiModel.js';
+import { levhaGcode, CNC_VARSAYILAN } from '../dolap/js/gcode.js';
+import { levhaDxf, onYuzVar } from '../dolap/js/dxf.js';
+
+let passed = 0;
+function test(name, fn) {
+  try {
+    fn();
+    passed++;
+    console.log(`  ok  ${name}`);
+  } catch (err) {
+    console.error(`FAIL  ${name}\n      ${err.message}`);
+    process.exitCode = 1;
+  }
+}
+
+const KOK = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const oku = (f) => fs.readFileSync(path.join(KOK, f), 'utf8');
+const CNC = {
+  ...CNC_VARSAYILAN,
+  takimlar: [{ no: 1, tur: 'freze', cap: 6 }, { no: 2, tur: 'freze', cap: 20 }, { no: 3, tur: 'v', cap: 12 }, { no: 4, tur: 'profil', cap: 22 }],
+};
+
+console.log('kapı');
+
+test('ölçüler: kaba açıklık, kasa iç açıklığı, kesim listesi', () => {
+  const k = varsayilanKapi();
+  const h = kapiHesapla(k);
+  assert.equal(h.icGen, 806);
+  assert.equal(h.icYuk, 2011);
+  assert.equal(h.kabaGen, 906);
+  assert.ok(h.kabaYuk > h.icYuk + 40);
+  const ad = (a) => h.kesim.find((s) => s.ad === a);
+  assert.equal(ad('Kanat').boy, 2000);
+  assert.equal(ad('Kanat').en, 800);
+  assert.equal(ad('Kanat').kalinlik, KANAT_KALINLIK);
+  assert.equal(ad('Kasa dikme').adet, 2);
+  assert.equal(ad('Kasa dikme').en, 200, 'kasa eni duvar kalınlığı');
+  assert.equal(ad('Pervaz dikme').adet, 4, 'iki yüz × iki dikme');
+  assert.equal(ad('Pervaz başlık').boy, h.icGen + 2 * k.pervaz.en);
+  // Adet her şeyi çarpar.
+  const k3 = { ...k, adet: 3 };
+  const h3 = kapiHesapla(k3);
+  assert.equal(h3.toplam, 3 * h3.birim);
+  assert.equal(h3.kesim.find((s) => s.ad === 'Kasa dikme').adet, 6);
+});
+
+test('menteşe: 3 adet, uzun kapıda 4; kanat içinde', () => {
+  const k = varsayilanKapi();
+  assert.equal(menteseler(k).length, 3);
+  assert.equal(menteseler({ ...k, olcu: { ...k.olcu, h: 2200 } }).length, 4);
+  for (const y of menteseler(k)) assert.ok(y > 100 && y < k.olcu.h - 100);
+});
+
+test('modeller: desen kanadın içinde, cam modelleri cam listesinde', () => {
+  const k = varsayilanKapi();
+  for (const model of Object.keys(KAPI_MODELLERI)) {
+    for (const [w, h] of [[700, 1950], [900, 2100]]) {
+      const kk = { ...k, model, olcu: { ...k.olcu, w, h } };
+      const d = kanatDeseni(kk);
+      for (const c of [...d.cepler, ...d.camlar]) assert.ok(c.u0 >= 0 && c.u1 <= w && c.v0 >= 0 && c.v1 <= h && c.u1 - c.u0 > 50, `${model} ${w}`);
+      for (const kn of d.kanallar) for (const [u, v] of kn.noktalar) assert.ok(u >= -2 && u <= w + 2 && v >= -2 && v <= h + 2, model);
+      const hs = kapiHesapla(kk);
+      assert.equal(hs.kesim.some((s) => s.ad.startsWith('Cam')), d.camlar.length > 0, model);
+    }
+  }
+  assert.equal(kanatDeseni({ ...k, model: 'duz' }).kanallar.length, 0);
+  assert.equal(kanatDeseni({ ...k, model: 'ikiPanel' }).kanallar.length, 2);
+  // Cam şeridi kol tarafında: menteşe solda → şerit sağ yarıda.
+  const s = kanatDeseni({ ...k, model: 'serit', yon: 'sol' }).camlar[0];
+  assert.ok(s.u0 > k.olcu.w / 2);
+  assert.ok(kanatDeseni({ ...k, model: 'serit', yon: 'sag' }).camlar[0].u1 < k.olcu.w / 2);
+});
+
+test('fiyat: model, ölçü, aksesuar fiyata yansır', () => {
+  const k = varsayilanKapi();
+  const t = (o) => kapiHesapla({ ...k, ...o }).toplam;
+  assert.ok(t({ model: 'ikiPanel' }) > t({ model: 'duz' }));
+  assert.ok(t({ olcu: { ...k.olcu, w: 1000, h: 2200 } }) > t({}));
+  assert.ok(t({ mentese: { ...k.mentese, model: 'gizli' } }) > t({}));
+  assert.ok(t({ pervaz: { ...k.pervaz, en: 100 } }) > t({ pervaz: { ...k.pervaz, en: 70 } }));
+  for (const kol of Object.keys(KOLLAR)) assert.ok(kapiHesapla({ ...k, kol: { ...k.kol, model: kol } }).kalem.some((x) => x.ad === KOLLAR[kol].ad));
+  for (const kl of Object.keys(KILITLER)) assert.ok(t({ kilit: kl }) > 0);
+});
+
+test('birleştirme: eksik / hatalı kayıt varsayılanla tamamlanır, ölçü sınırlanır', () => {
+  const k = kapiBirlestir({ model: 'yok-boyle', olcu: { w: 5000 }, pervaz: { model: 'x' }, adet: 0 });
+  assert.equal(k.model, 'duz');
+  assert.equal(k.olcu.w, 1200);
+  assert.equal(k.olcu.h, 2000);
+  assert.equal(k.pervaz.model, 'duz');
+  assert.equal(k.adet, 1);
+  assert.ok(RENKLER.some((r) => r.id === k.renk));
+  assert.ok(Object.keys(PERVAZLAR).every((p) => PERVAZLAR[p].kademe(80).every(([e, t]) => e > 0 && t > 0)));
+});
+
+test('CNC: desen programı ön yüzde, kesim programı kanadı ve cam yerini keser', () => {
+  const k = { ...varsayilanKapi(), model: 'ustCam' };
+  const on = kanatLevhasi(k, 'on');
+  assert.ok(onYuzVar(on));
+  const g = levhaGcode(on, KANAT_KALINLIK, CNC, { yuz: 'on' });
+  assert.ok(g.metin.includes('ON YUZ'));
+  assert.deepEqual(g.takimlar, [2], 'cep Ø20 frezeyle');
+  const kes = levhaGcode(kanatLevhasi(k, 'arka'), KANAT_KALINLIK, CNC, {});
+  assert.ok(kes.metin.includes(`Z-${KANAT_KALINLIK + CNC.tablaPay}`), 'boydan kesim');
+  // Kesim programında cam yeri (iç kontur) ve dış kontur var: en az iki tam derinlik dolaşımı.
+  assert.ok((kes.metin.match(new RegExp(`Z-${KANAT_KALINLIK + CNC.tablaPay}`, 'g')) || []).length >= 2);
+  // Klasik: profil bıçağı; çizgili: V freze.
+  assert.deepEqual(levhaGcode(kanatLevhasi({ ...k, model: 'ikiPanel' }, 'on'), 40, CNC, { yuz: 'on' }).takimlar, [4]);
+  assert.deepEqual(levhaGcode(kanatLevhasi({ ...k, model: 'yatay' }, 'on'), 40, CNC, { yuz: 'on' }).takimlar, [3]);
+  // Düz kanatta desen işi yok.
+  assert.ok(!onYuzVar(kanatLevhasi({ ...k, model: 'duz' }, 'on')));
+  // DXF katmanları.
+  assert.ok(levhaDxf(kanatLevhasi({ ...k, model: 'ikiPanel' }, 'on'), { yuz: 'on' }).includes('ON_PROFIL_Z6'));
+  assert.ok(levhaDxf(kanatLevhasi(k, 'arka')).includes('KESIM'));
+  // Arka parça: cam yeri u'da aynalı (kesim kanat arka yüzü yukarıyken yapılır).
+  const kk = { ...k, model: 'serit', yon: 'sol' };
+  const a = kanatParcasi(kk, 'arka').pencere, o = kanatParcasi(kk, 'on').pencere;
+  assert.ok(Math.abs(a.y0 - (kk.olcu.w - o.y1)) < 0.01);
+});
+
+test('ayrı uygulama: manifest, simge, servis çalışanı, masaüstü menüsü', () => {
+  const m = JSON.parse(oku('kapi/kapi.webmanifest'));
+  assert.equal(m.name, 'Kapı Tasarla');
+  for (const i of m.icons) assert.ok(fs.existsSync(path.join(KOK, 'kapi', i.src)), i.src);
+  const diger = [JSON.parse(oku('manifest.webmanifest')), JSON.parse(oku('dolap/dolap.webmanifest')), JSON.parse(oku('dolap/tasarla.webmanifest'))];
+  for (const d of diger) assert.notEqual(d.name, m.name);
+  assert.ok(oku('kapi/index.html').includes('href="kapi.webmanifest"'));
+  const sw = oku('sw.js');
+  for (const f of fs.readdirSync(path.join(KOK, 'kapi/js'))) assert.ok(sw.includes(`./kapi/js/${f}`), `${f} sw.js listesinde yok`);
+  for (const f of ['./kapi/index.html', './kapi/kapi.css', './kapi/kapi.webmanifest', './dolap/tasarla.css']) assert.ok(sw.includes(f), f);
+  assert.ok(/"kapi\/\*\*"/.test(oku('package.json')), 'electron paketine kapi/ girmiyor');
+  assert.ok(oku('desktop/main.cjs').includes('kapi/index.html'));
+});
+
+console.log(`\n${passed} test geçti${process.exitCode ? ' (hatalar var)' : ''}`);

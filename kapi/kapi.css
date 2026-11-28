@@ -1,0 +1,72 @@
+/* Kapı Tasarla: müşteri ekranı stilleri (../dolap/tasarla.css) üzerine. */
+
+.bas .ikon + .ikon { margin-left: -2px; }
+.bos { padding: 20px; color: var(--soluk); text-align: center; }
+
+.izgara.kapilar { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
+.kapilar .resim { aspect-ratio: 0.62; }
+.kapilar .resim svg { width: 70%; height: 86%; }
+.kart small { display: block; color: var(--soluk); font-size: 11px; }
+
+/* Ölçü adımı */
+.olcu-satir { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
+.olcu-satir > label { flex: 1 1 140px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--soluk); font-weight: 600; }
+.olcu-satir input {
+  font: inherit;
+  font-size: 16px;
+  color: var(--yazi);
+  border: 1px solid var(--cizgi);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #faf9f6;
+  width: 100%;
+}
+.olcu-satir input:focus { outline: 2px solid var(--vurgu); outline-offset: 1px; }
+.sayac { display: inline-flex; align-items: center; border: 1px solid var(--cizgi); border-radius: 999px; overflow: hidden; }
+.sayac button { border: 0; background: #faf9f6; width: 40px; height: 38px; font-size: 18px; }
+.sayac b { min-width: 36px; text-align: center; font-variant-numeric: tabular-nums; }
+.bilgi-kutu { background: #f6f4ef; border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.5; margin-top: 4px; }
+.bilgi-kutu b { font-variant-numeric: tabular-nums; }
+
+/* Detay penceresi */
+.detay-pencere {
+  width: min(760px, calc(100% - 24px));
+  max-height: calc(100dvh - 40px);
+  border: 0;
+  border-radius: 18px;
+  padding: 0;
+  box-shadow: var(--golge);
+  color: var(--yazi);
+  background: var(--kart);
+}
+.detay-pencere::backdrop { background: rgba(20, 22, 26, 0.45); }
+.dp-bas { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--cizgi); position: sticky; top: 0; background: var(--kart); }
+.dp-bas b { font-size: 16px; }
+.dp-icerik { padding: 12px 16px 18px; overflow: auto; }
+.dp-icerik h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--soluk); margin: 18px 0 8px; }
+.dp-icerik h3:first-child { margin-top: 4px; }
+.dp-icerik table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dp-icerik th, .dp-icerik td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--cizgi); vertical-align: top; }
+.dp-icerik th { color: var(--soluk); font-weight: 600; font-size: 12px; }
+.dp-icerik td.sayi, .dp-icerik th.sayi { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dp-icerik tfoot td { font-weight: 700; border-bottom: 0; }
+.dp-icerik .tablo-kap { overflow-x: auto; }
+.dugmeler { display: flex; flex-wrap: wrap; gap: 8px; }
+.dugmeler button, .dugmeler select {
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid var(--cizgi);
+  background: #faf9f6;
+  border-radius: 999px;
+  padding: 8px 14px;
+}
+.dugmeler button.koyu { background: var(--vurgu); color: var(--vurgu-yazi); border-color: var(--vurgu); }
+.dp-not { color: var(--soluk); font-size: 12.5px; margin: 8px 0 0; line-height: 1.45; }
+.dp-icerik label.alan { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--soluk); font-weight: 600; margin-bottom: 10px; }
+.dp-icerik label.alan input { font: inherit; font-size: 15px; border: 1px solid var(--cizgi); border-radius: 10px; padding: 8px 10px; color: var(--yazi); }
+
+@media print {
+  body > .uygulama, .bildirim, .dp-bas button, .dugmeler, .yazdirma-yok { display: none !important; }
+  .detay-pencere { position: static; width: 100%; max-height: none; box-shadow: none; display: block; }
+  .dp-icerik { overflow: visible; }
+}

@@ -352,6 +352,29 @@ tasarlar. Üst çubuktaki **Dolap tasarım →** bağlantısıyla (masaüstünde
 Delik ölçüleri `dolap/js/model.js` içindeki `HIRDAVAT` tablosundadır.
 Kullandığınız markanın kataloğuna göre değiştirin.
 
+## Kapı Tasarla (`kapi/`)
+
+Ayrı kurulan iç kapı uygulaması. Telefonda adım adım:
+
+- **Model:** düz, tek panel (shaker), klasik 2 / 3 panel, dört kare, hatlı,
+  yatay / dikey çizgili, üst camlı, cam şeritli (cam kol tarafında).
+- **Yüzey:** mat ve parlak lake, soft touch (aytaşı, vizon, kaya gri,
+  antrasit…), renkli lake, ahşap desen.
+- **Pervaz:** düz, pahlı, basamaklı, klasik profil; 70–100 mm; iki yüz.
+- **Menteşe:** yaprak ya da gizli; **kol:** düz, kare rozet, ince, kavisli,
+  topuz; **kilit:** manyetik, WC (dışta gösterge, içte mandal), silindirli;
+  metal rengi mat siyah, saten nikel, krom, altın, bronz.
+- **Ölçü:** kanat genişliği / yüksekliği (standart ya da özel), duvar
+  kalınlığı, menteşe tarafı, adet. Duvar kaba açıklığı ve kasa iç açıklığı
+  hesaplanır.
+
+3B'de kapı kasası, iki yüzde pervaz, iki yüzü desenli kanat, menteşe, kol ve
+kilit görünür; kapı açılıp kapanır. Fiyat altta (gizlenebilir); **Gönder**
+tasarımı bağlantıya koyar. ☰ penceresinde fiyat dökümü, kesim listesi (kanat,
+kasa, pervaz gönyeli, cam), hırdavat, kanat **desen G-code / DXF** (iki yüze
+aynı program) ve **kesim + cam yeri G-code / DXF**, fiyat ayarları ve yazdırma
+var. CNC çıktısı dolap programının G-code / DXF motorunu kullanır.
+
 ## Windows uygulaması
 
 Aynı program Electron penceresinde masaüstü uygulaması olarak da çalışır
@@ -675,6 +698,7 @@ Safari'de sayfayı açın → Paylaş → **Ana Ekrana Ekle**. Tam ekran açıl�
 | CNC Panel | `/` | duvar paneli |
 | Dolap Tasarım | `/dolap/` | atölye: kesim, CNC, maliyet |
 | Mutfağını Tasarla | `/dolap/tasarla.html` | müşteri: model, renk, kulp |
+| Kapı Tasarla | `/kapi/` | iç kapı: müşteri seçer, atölye keser |
 
 ---
 
@@ -743,6 +767,8 @@ python3 -m http.server 8000
 
 ```bash
 node tests/pipeline.test.mjs
+node tests/dolap.test.mjs
+node tests/kapi.test.mjs
 ```
 
 Geometri, marching squares, her iki üretim modu, levha yerleşimi (çakışma ve
@@ -803,6 +829,10 @@ dolap/                dolap tasarım programı
   js/kulplar.js       kulp modelleri, renkleri, hırdavat adı
   js/kapaklar.js      kapak modelleri (ön yüz deseni → freze, 3B, çizim)
   js/tasarla.js       müşteri ekranı (ayrı uygulama: tasarla.html)
+kapi/                 Kapı Tasarla (ayrı uygulama)
+  js/kapiModel.js     modeller, renk, pervaz, aksesuar; ölçü, kesim, fiyat, kanat parçası
+  js/kapi3d.js        3B: duvar, kasa, pervaz, desenli kanat, menteşe, kol, kilit
+  js/kapi.js          arayüz: adımlar, bağlantı, detay penceresi (CNC çıktısı)
   js/renkler.js       renk kataloğu (Kastamonu Entegre dekorları + genel)
   js/govde.js         modül → parçalar: ölçü, bant, delik, 3B kutu
   js/yerlesim.js      dikdörtgen levha yerleşimi (MaxRects)

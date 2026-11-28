@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Kapı Tasarla",
+  "short_name": "Kapı",
+  "description": "İç kapı tasarlayın: model, yüzey, pervaz, menteşe, kol, kilit ve ölçü; 3B görün, fiyat alın, bağlantıyla gönderin.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f2ee",
+  "theme_color": "#f4f2ee",
+  "categories": ["lifestyle", "shopping", "productivity"],
+  "icons": [
+    { "src": "assets/ikon-kapi-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/ikon-kapi-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

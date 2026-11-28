@@ -24,6 +24,7 @@ jobs:
           node-version: '20'
       - run: node tests/pipeline.test.mjs
       - run: node tests/dolap.test.mjs
+      - run: node tests/kapi.test.mjs
 
   deploy:
     needs: test

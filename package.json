@@ -25,6 +25,7 @@
       "assets/**",
       "js/**",
       "dolap/**",
+      "kapi/**",
       "models/*.onnx",
       "vendor/**",
       "desktop/**",
