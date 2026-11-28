@@ -4,6 +4,7 @@ import { HIRDAVAT } from './model.js';
 import { bantUzunlugu, rayBoyu } from './govde.js';
 import { yerlestirLevha } from './yerlesim.js';
 import { renkAdi } from './renkler.js';
+import { kulpAdi, KULP_MODELLERI } from './kulplar.js';
 import { CAM_TURU, makineMi, evyeMi, dolguMu } from './model.js';
 
 export const MALZEME_ADI = { govde: 'Gövde', kapak: 'Kapak', arkalik: 'Arkalık', cam: 'Cam', aluminyum: 'Alüminyum' };
@@ -163,21 +164,35 @@ export function levhaPlani(parcalar, proje, artiklar = []) {
 export function hirdavatListesi(cozum, proje, hir = HIRDAVAT) {
   const say = { minifix: 0, kavela: 0, vida: 0, mentese: 0, rafPimi: 0, kulp: 0, ayak: 0, aski: 0 };
   const raylar = new Map();
+  const kulplar = new Map();
   for (const p of cozum.parcalar) {
     for (const d of p.delikler) {
       if (d.tur === 'minifix' && d.cap === hir.minifix.kamCap) say.minifix++;
       if (d.tur === 'mentese' && d.cap === hir.mentese.kapCap) say.mentese++;
-      if (d.tur === 'kulp') say.kulp += 0.5;
     }
     for (const k of p.kenarDelik) {
       if (k.tur === 'kavela') say.kavela++;
       if (k.tur === 'vida') say.vida++;
     }
     if (p.grup === 'raf') say.rafPimi += 4;
+    // Kulp: modele göre adet ya da metre.
+    if (p.kulp && p.kulp.model !== 'yok' && p.kulp.model !== 'gola') {
+      const k = { ...p.kulp, ...KULP_MODELLERI[p.kulp.model] };
+      if ((k.model === 'cubuk' || k.model === 'dugme') && !p.kulp.noktalar) continue;
+      const ad = kulpAdi(k);
+      const v = kulplar.get(ad) || { adet: 0, anahtar: k.fiyat, metre: k.birim === 'm' };
+      v.adet += k.birim === 'm' ? (p.kulp.uzunluk || 0) / 1000 : 1;
+      kulplar.set(ad, v);
+    }
   }
   for (const { m, parcalar, cihazlar } of cozum.moduller) {
     if (m.tip === 'ust' || (m.tip === 'alt' && m.asmaKot > 0)) say.aski += 2;
     else if (!makineMi(m) && !dolguMu(m)) say.ayak += m.w > 600 ? 6 : 4;
+    for (const c of (cihazlar || []).filter((x) => x.tip === 'gola')) {
+      const v = kulplar.get('Gola kanal profil · m') || { adet: 0, anahtar: 'gola', metre: true };
+      v.adet += c.w / 1000;
+      kulplar.set('Gola kanal profil · m', v);
+    }
     for (const c of (cihazlar || []).filter((x) => x.tip === 'aski')) {
       say.boruMm = (say.boruMm || 0) + c.w;
       say.boruTutucu = (say.boruTutucu || 0) + 2;
@@ -195,7 +210,6 @@ export function hirdavatListesi(cozum, proje, hir = HIRDAVAT) {
     ['Konfirmat vida 7×50', say.vida, 'vida'],
     ['Menteşe (bindirme, frenli)', say.mentese, 'mentese'],
     ['Raf pimi', say.rafPimi, 'rafPimi'],
-    ['Kulp' + (proje.kulpAraligi ? ` (${proje.kulpAraligi} mm)` : ''), Math.round(say.kulp), 'kulp'],
     ['Dolap ayağı', say.ayak, 'ayak'],
     ['Askı takımı (duvara asma)', say.aski, 'aski'],
     ['Evye altı alüminyum tepsi', say.tepsi || 0, 'tepsi'],
@@ -203,6 +217,7 @@ export function hirdavatListesi(cozum, proje, hir = HIRDAVAT) {
     ['Askı borusu tutucu', say.boruTutucu || 0, 'boruTutucu'],
   ];
   for (const [L, n] of [...raylar].sort((a, b) => b[0] - a[0])) liste.push([`Çekmece rayı ${L} mm (çift)`, n, 'ray']);
+  for (const [ad, v] of kulplar) liste.push([ad, v.metre ? Math.ceil(v.adet * 10) / 10 : v.adet, v.anahtar]);
   const bf = proje.fiyat?.hirdavat || {};
   return liste.filter(([, n]) => n > 0).map(([ad, adet, anahtar]) => ({ ad, adet, anahtar, birim: bf[anahtar] ?? 0, tutar: adet * (bf[anahtar] ?? 0) }));
 }

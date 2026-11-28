@@ -105,8 +105,16 @@ export function cepheSvg(cozum, proje, duvar = 'A') {
       } else if (p.hareket?.tip === 'devril') {
         yaz(`<polyline points="${X(px)},${Y(py + k.sy)} ${X(px + k.sx / 2)},${Y(py)} ${X(px + k.sx)},${Y(py + k.sy)}" fill="none" stroke="#888" stroke-width="2" stroke-dasharray="14 10"/>`);
       }
-      if (p.grup === 'cekmeceOn') {
-        yaz(`<line x1="${X(px + k.sx / 2 - 64)}" y1="${Y(py + k.sy / 2)}" x2="${X(px + k.sx / 2 + 64)}" y2="${Y(py + k.sy / 2)}" stroke="#000" stroke-width="5"/>`);
+      const ku = p.kulp;
+      if (ku?.noktalar?.length === 2) {
+        const [[a, b], [c, d]] = ku.noktalar;
+        yaz(`<line x1="${X(px + a)}" y1="${Y(py + b)}" x2="${X(px + c)}" y2="${Y(py + d)}" stroke="#000" stroke-width="7" stroke-linecap="round"/>`);
+      } else if (ku?.noktalar?.length === 1) {
+        const [[a, b]] = ku.noktalar;
+        yaz(`<circle cx="${X(px + a)}" cy="${Y(py + b)}" r="14" fill="#000"/>`);
+      } else if (ku?.model === 'profil') {
+        const yy = ku.kenar === 'alt' ? py + 12 : py + k.sy - 12;
+        yaz(`<line x1="${X(px + 6)}" y1="${Y(yy)}" x2="${X(px + k.sx - 6)}" y2="${Y(yy)}" stroke="#000" stroke-width="10"/>`);
       }
     }
     if (tezgahVar(m, proje)) {

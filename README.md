@@ -284,10 +284,20 @@ tasarlar. Üst çubuktaki **Dolap tasarım →** bağlantısıyla (masaüstünde
   hırdavata eklenir), ankastre bulaşık makinesi (yalnız ön panel ve baza
   kesilir, panel 3B'de öne devrilir), solo bulaşık ve çamaşır makinesi
   boşluğu (kesim yok, tezgâh üstten geçer).
-- **Kapak renkleri:** Kastamonu Entegre kartelası (Evogloss parlak / soft mat,
-  MDFLam düz renk, ahşap ve fantazi dekorlar) renk kartı olarak seçilir. Tüm
-  kapaklara ya da tek modüle uygulanır; farklı renkteki kapaklar ayrı levhaya
-  dizilir. Dekor adları bayi listelerinden derlendi, ekrandaki ton yaklaşıktır.
+- **Renk kartelası:** Kastamonu Entegre'nin 314 dekoru firmanın ürün
+  kataloğundan çıkarıldı (Vision düz / ahşap / fantazi, Evogloss parlak /
+  soft mat, Glossmax, Glossmax Pro, Mattplus; tezgâh için Neotop ve
+  Technotop). Her dekorun numune dokusu `dolap/assets/kastamonu-dekor.jpg`
+  içinde; kartelada ve 3B'de gerçek ahşap / mermer görünür. AGT adları bayi
+  listelerinden. Kod ya da adla arama, seri seçimi, "bu projede
+  kullanılanlar". "Kendi rengini ekle": marka, kod, ad, renk ya da numune
+  fotoğrafı; bilgisayarda saklanır, proje dosyasına da girer. Tüm
+  kapaklara, tek modüle, gövdeye ya da tezgâha uygulanır; farklı renkteki
+  kapaklar ayrı levhaya dizilir.
+- **Kulp modelleri:** çubuk (96–448 mm delik aralığı), düğme, profil, gola
+  kanal, bas-aç, kulpsuz; inox, mat siyah, altın, bronz, beyaz. Delikler
+  DXF / G-code'a, metre ya da adet hırdavata, kulp 3B'ye ve teknik çizime
+  girer. Modül başına ayrı kulp seçilebilir.
 - **Modül kütüphanesi:** alt / üst / boy için standart genişlikte hazır
   modüller (30'luk, 45'lik, 60'lık, 80'lik, 90'lık…): kapaklı, çekmeceli,
   raf + çekmece, evye, fırın, kör köşe, vitrin, açık raf, davlumbaz, kiler,
@@ -765,6 +775,8 @@ dolap/                dolap tasarım programı
   js/katalog.js       modül kütüphanesi ve boşluk doldurma
   js/kertme.js        kolon kertmesi: parça oyma / kısaltma / bölme, kontur
   js/uretim.js        üretim işi: proje × adet + eklenen projeler
+  js/kastamonu.js     Kastamonu dekor listesi (katalogdan, karo numaralı)
+  js/kulplar.js       kulp modelleri, renkleri, hırdavat adı
   js/renkler.js       renk kataloğu (Kastamonu Entegre dekorları + genel)
   js/govde.js         modül → parçalar: ölçü, bant, delik, 3B kutu
   js/yerlesim.js      dikdörtgen levha yerleşimi (MaxRects)

@@ -81,6 +81,9 @@ const ASSETS = [
   './dolap/js/katalog.js',
   './dolap/js/kertme.js',
   './dolap/js/uretim.js',
+  './dolap/js/kastamonu.js',
+  './dolap/js/kulplar.js',
+  './dolap/assets/kastamonu-dekor.jpg',
 ];
 
 self.addEventListener('install', (e) => {

@@ -3,7 +3,8 @@
 import { varsayilanProje, modul, LEVHA_HAZIR, kapakTuru, ALT_TURLERI, BOY_TURLERI, UST_TURLERI, ENGEL_TURLERI, engel, makineMi, bolmeliOlabilir, bolumler } from './model.js';
 import { cepheSvg, etiketlerHtml, teklifHtml, kesimListesiHtml, maliyetRaporuHtml } from './teknik.js';
 import { uretimCoz } from './uretim.js';
-import { gruplar as renkGruplari, renkAdi, renkCss, renkBul } from './renkler.js';
+import { KULP_MODELLERI, KULP_RENKLERI } from './kulplar.js';
+import { gruplar as renkGruplari, renkAdi, renkCss, renkBul, renkAra, ozelRenkleriKaydet } from './renkler.js';
 import { projeyiCoz } from './govde.js';
 import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListesi, teklifHesapla, stokAnahtari, modulFiyatlari, MALZEME_ADI } from './kesim.js';
 import { levhaGcode, POSTLAR, CNC_VARSAYILAN, sureYaz } from './gcode.js';
@@ -51,6 +52,10 @@ function birlestir(kayit) {
   };
   const { moduller, ...geri } = kayit || {};
   const p = derin(v, geri);
+  // Eski kayıt: kulp aralığı → kulp modeli (0 = kulpsuz).
+  if (kayit && !kayit.kulp && kayit.kulpAraligi !== undefined) {
+    p.kulp = kayit.kulpAraligi > 0 ? { model: 'cubuk', aralik: kayit.kulpAraligi, renk: 'inox' } : { model: 'yok', aralik: 128, renk: 'inox' };
+  }
   // Mekân bilgisi olmayan eski kayıt: örnek pencere eklenmesin, duvar dolaplara göre.
   if (kayit && !kayit.mekan) {
     const alt = (moduller || []).filter((m) => m && m.tip !== 'ust').reduce((a, m) => a + (m.w || 0), 0);
@@ -99,6 +104,7 @@ function hesapla() {
   hirdavatTablosu();
   kartelaCiz();
   artikCiz();
+  kulpCiz();
   ekProjeCiz();
   katalogCiz();
   gcodeCiz();
@@ -723,47 +729,192 @@ function yolYaz(yol, v) {
   k.reduce((o, x) => o[x], proje)[son] = v;
 }
 
-for (const sel of $$('select[data-renk]')) {
-  if (sel.dataset.bos) sel.add(new Option(sel.dataset.bos, ''));
-  for (const { grup, renkler } of renkGruplari()) {
-    const og = document.createElement('optgroup');
-    og.label = grup;
-    for (const r of renkler) og.appendChild(new Option(renkAdi(r.id), r.id));
-    sel.appendChild(og);
+// ------------------------------------------------------------ kulp
+
+const KULP_SEKIL = {
+  cubuk: (r) => `<rect x="6" y="19" width="52" height="6" rx="3" fill="${r}"/><rect x="12" y="25" width="4" height="9" fill="${r}"/><rect x="48" y="25" width="4" height="9" fill="${r}"/>`,
+  dugme: (r) => `<circle cx="32" cy="22" r="9" fill="${r}"/>`,
+  profil: (r) => `<rect x="4" y="8" width="56" height="7" fill="${r}"/><rect x="4" y="15" width="56" height="25" fill="none" stroke="#8a8f96"/>`,
+  gola: (r) => `<rect x="4" y="6" width="56" height="9" fill="#111"/><rect x="4" y="14" width="56" height="2" fill="${r}"/><rect x="4" y="18" width="56" height="22" fill="none" stroke="#8a8f96"/>`,
+  basac: () => `<rect x="10" y="6" width="44" height="34" fill="none" stroke="#8a8f96"/><circle cx="32" cy="23" r="6" fill="none" stroke="#6b7280" stroke-dasharray="2 2"/>`,
+  yok: () => `<rect x="10" y="6" width="44" height="34" fill="none" stroke="#8a8f96"/>`,
+};
+
+function kulpCiz() {
+  const kap = $('#kulp-kartlar');
+  const k = proje.kulp || { model: 'cubuk', aralik: 128, renk: 'inox' };
+  const renk = KULP_RENKLERI[k.renk]?.hex || '#c3c7cc';
+  kap.innerHTML = '';
+  for (const [id, mdl] of Object.entries(KULP_MODELLERI)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'kulp-kart' + (k.model === id ? ' secili' : '');
+    // Açık renk kapak zemini: siyah kulp da görünsün.
+    b.innerHTML = `<svg viewBox="0 0 64 44" aria-hidden="true"><rect x="2" y="2" width="60" height="40" rx="3" fill="#e9e5dd"/>${KULP_SEKIL[id](renk)}</svg><span>${kac(mdl.ad)}</span>`;
+    b.addEventListener('click', () => { proje.kulp = { ...k, model: id }; hesapla(); });
+    kap.appendChild(b);
+  }
+  for (const el of $$('[data-kulp]')) el.hidden = k.model !== el.dataset.kulp;
+}
+
+// ------------------------------------------------------------ kendi renklerim
+
+const RENKLERIM = 'dolap-renklerim';
+const renklerimOku = () => { try { return JSON.parse(localStorage.getItem(RENKLERIM) || '[]'); } catch { return []; } };
+const renklerimYaz = (l) => { try { localStorage.setItem(RENKLERIM, JSON.stringify(l)); } catch { /* yer yok (fotoğraf büyükse) */ } };
+
+/** Bu bilgisayardaki ve projeye gömülü özel renkleri birleştirip kataloğa ekle. */
+function ozelRenkleriYukle() {
+  const m = new Map();
+  for (const r of [...renklerimOku(), ...(proje.ozelRenkler || [])]) if (r?.id) m.set(r.id, r);
+  const liste = [...m.values()];
+  ozelRenkleriKaydet(liste);
+  proje.ozelRenkler = liste;            // proje dosyasıyla taşınsın
+  renkSecenekleriniDoldur();
+}
+
+function renkSecenekleriniDoldur() {
+  for (const sel of $$('select[data-renk]')) {
+    const deger = sel.value;
+    sel.innerHTML = '';
+    if (sel.dataset.bos) sel.add(new Option(sel.dataset.bos, ''));
+    for (const { grup, renkler } of renkGruplari()) {
+      const og = document.createElement('optgroup');
+      og.label = grup;
+      for (const r of renkler) og.appendChild(new Option(renkAdi(r.id), r.id));
+      sel.appendChild(og);
+    }
+    sel.value = deger;
   }
 }
+
+/** Fotoğrafı 192×96'ya kırpıp küçült; ortalama rengi de döndür. */
+function fotoHazirla(dosya) {
+  return new Promise((coz, red) => {
+    const img = new Image();
+    img.onload = () => {
+      const tv = document.createElement('canvas');
+      tv.width = 192; tv.height = 96;
+      const c = tv.getContext('2d');
+      const oran = Math.max(192 / img.naturalWidth, 96 / img.naturalHeight);
+      const w = img.naturalWidth * oran, h = img.naturalHeight * oran;
+      c.drawImage(img, (192 - w) / 2, (96 - h) / 2, w, h);
+      const d = c.getImageData(48, 24, 96, 48).data;
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+      const n = d.length / 4;
+      const hex = '#' + [r, g, b].map((v) => Math.round(v / n).toString(16).padStart(2, '0')).join('');
+      URL.revokeObjectURL(img.src);
+      coz({ foto: tv.toDataURL('image/jpeg', 0.85), hex });
+    };
+    img.onerror = red;
+    img.src = URL.createObjectURL(dosya);
+  });
+}
+
+$('#or-foto').addEventListener('change', (e) => {
+  $('#or-foto-ad').textContent = e.target.files?.[0]?.name || 'Numune fotoğrafı (isteğe bağlı)';
+});
+$('#or-ekle').addEventListener('click', async () => {
+  const ad = $('#or-ad').value.trim();
+  if (!ad) { $('#or-ad').focus(); return; }
+  const r = {
+    id: `ozel|${Date.now().toString(36)}`,
+    marka: $('#or-marka').value.trim(), kod: $('#or-kod').value.trim(), ad,
+    hex: $('#or-renk').value, yuzey: $('#or-yuzey').value, doku: $('#or-doku').value || null,
+  };
+  const dosya = $('#or-foto').files?.[0];
+  if (dosya) {
+    try { Object.assign(r, await fotoHazirla(dosya)); } catch { alert('Fotoğraf okunamadı.'); return; }
+  }
+  const l = renklerimOku();
+  l.push(r);
+  renklerimYaz(l);
+  $('#or-ad').value = $('#or-kod').value = '';
+  $('#or-foto').value = '';
+  $('#or-foto-ad').textContent = 'Numune fotoğrafı (isteğe bağlı)';
+  ozelRenkleriYukle();
+  kartelaGrup = 'Kendi renklerim';
+  hesapla();
+});
+
+function ozelRenkSil(id) {
+  renklerimYaz(renklerimOku().filter((r) => r.id !== id));
+  proje.ozelRenkler = (proje.ozelRenkler || []).filter((r) => r.id !== id);
+  ozelRenkleriYukle();
+  hesapla();
+}
+
+renkSecenekleriniDoldur();
 
 // ------------------------------------------------------------ renk kartelası
 
 let kartelaHedef = 'hepsi';
+let kartelaGrup = null;            // null: seçili rengin grubu
 function kartelaCiz() {
   const kap = $('#kartela');
   kap.innerHTML = '';
   const m = seciliModul();
+  const tezgah = kartelaHedef === 'tezgah';
   const secili = kartelaHedef === 'govde' ? proje.malzeme.govde.renk
+    : tezgah ? proje.tezgahRenk
     : kartelaHedef === 'modul' && m ? (m.kapakRenk || proje.malzeme.kapak.renk)
     : proje.malzeme.kapak.renk;
-  const kullanilan = new Set(proje.moduller.map((x) => x.kapakRenk || proje.malzeme.kapak.renk));
-  for (const { grup, renkler } of renkGruplari()) {
-    const bolum = document.createElement('div');
-    bolum.innerHTML = `<h3>${kac(grup)}</h3><div class="satir"></div>`;
-    const satir = bolum.querySelector('.satir');
-    for (const r of renkler) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'renk-kart' + (r.id === secili ? ' secili' : '') + (kullanilan.has(r.id) ? ' kullanimda' : '');
-      b.title = renkAdi(r.id);
-      b.innerHTML = `<span class="ornek" style="background:${renkCss(r.id)}"></span>` +
-        `<span class="ad">${kac(r.ad)}</span><span class="kod">${kac(r.kod || (r.yuzey === 'parlak' ? 'parlak' : 'mat'))}</span>`;
-      b.addEventListener('click', () => renkUygula(r.id));
-      satir.appendChild(b);
-    }
-    kap.appendChild(bolum);
+  const kullanilan = new Set([
+    proje.malzeme.govde.renk, proje.malzeme.kapak.renk, proje.tezgahRenk,
+    ...proje.moduller.map((x) => x.kapakRenk).filter(Boolean),
+  ]);
+  // Seri seçimi: kullanılanlar + her seri. Varsayılan: seçili rengin serisi.
+  const gruplarListe = renkGruplari({ tezgah });
+  const sel = $('#kartela-grup');
+  const gecerli = gruplarListe.some((g) => g.grup === kartelaGrup) || kartelaGrup === 'kullanilan';
+  if (!gecerli) kartelaGrup = renkBul(secili || '').grup && gruplarListe.some((g) => g.grup === renkBul(secili).grup) ? renkBul(secili).grup : gruplarListe[0]?.grup;
+  sel.innerHTML = '';
+  sel.add(new Option('★ Bu projede kullanılanlar', 'kullanilan'));
+  for (const g of gruplarListe) sel.add(new Option(`${g.grup} (${g.renkler.length})`, g.grup));
+  sel.value = kartelaGrup;
+  const ara = $('#kartela-ara').value.trim();
+  let renkler;
+  if (ara) renkler = renkAra(ara, { tezgah }).slice(0, 150);
+  else if (kartelaGrup === 'kullanilan') renkler = [...kullanilan].filter(Boolean).map((id) => renkBul(id));
+  else renkler = gruplarListe.find((g) => g.grup === kartelaGrup)?.renkler || [];
+  const satir = document.createElement('div');
+  satir.className = 'satir';
+  if (tezgah) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'renk-kart' + (!proje.tezgahRenk ? ' secili' : '');
+    b.innerHTML = '<span class="ornek" style="background:#9a948a"></span><span class="ad">Gri (varsayılan)</span><span class="kod">görsel</span>';
+    b.addEventListener('click', () => renkUygula(''));
+    satir.appendChild(b);
   }
+  for (const r of renkler) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'renk-kart' + (r.id === secili ? ' secili' : '') + (kullanilan.has(r.id) ? ' kullanimda' : '');
+    b.title = renkAdi(r.id);
+    b.innerHTML = `<span class="ornek" style="background:${renkCss(r.id)}"></span>` +
+      `<span class="ad">${kac(r.ad)}</span><span class="kod">${kac([r.kod, r.yuzey === 'parlak' ? 'parlak' : r.marka === 'Genel' || r.ozel ? r.marka : ''].filter(Boolean).join(' · ') || 'mat')}</span>`;
+    b.addEventListener('click', () => renkUygula(r.id));
+    if (r.ozel) {
+      const s = document.createElement('span');
+      s.className = 'sil';
+      s.textContent = '✕';
+      s.title = 'Kartelamdan sil';
+      s.addEventListener('click', (e) => { e.stopPropagation(); ozelRenkSil(r.id); });
+      b.appendChild(s);
+    }
+    satir.appendChild(b);
+  }
+  if (!renkler.length) satir.innerHTML = '<p class="bos-sonuc">Bu aramada renk yok.</p>';
+  kap.appendChild(satir);
 }
+$('#kartela-grup').addEventListener('change', (e) => { kartelaGrup = e.target.value; $('#kartela-ara').value = ''; kartelaCiz(); });
+$('#kartela-ara').addEventListener('input', () => kartelaCiz());
 
 function renkUygula(id) {
-  if (kartelaHedef === 'govde') proje.malzeme.govde.renk = id;
+  if (kartelaHedef === 'tezgah') proje.tezgahRenk = id;
+  else if (kartelaHedef === 'govde') proje.malzeme.govde.renk = id;
   else if (kartelaHedef === 'modul') {
     const m = seciliModul();
     if (!m) return;
@@ -781,6 +932,7 @@ function renkUygula(id) {
 for (const b of $$('[data-hedef]')) {
   b.addEventListener('click', () => {
     kartelaHedef = b.dataset.hedef;
+    kartelaGrup = null;
     for (const x of $$('[data-hedef]')) x.classList.toggle('active', x === b);
     kartelaCiz();
   });
@@ -815,7 +967,7 @@ for (const el of $$('[data-yol]')) {
     else if (el.type === 'number') {
       v = parseFloat(el.value);
       if (!Number.isFinite(v)) return;
-    } else v = el.value;
+    } else v = 'sayi' in el.dataset ? Number(el.value) : el.value;
     yolYaz(el.dataset.yol, v);
     if (el.dataset.yol.startsWith('levha.')) {
       const i = LEVHA_HAZIR.findIndex((l) => l.w === proje.levha.w && l.h === proje.levha.h);
@@ -1272,6 +1424,7 @@ $('#sifirla').addEventListener('click', () => {
 
 function projeyiKur(p) {
   proje = p;
+  ozelRenkleriYukle();
   durum.modulId = proje.moduller[0]?.id ?? null;
   durum.parcaNo = null;
   durum.levhaNo = 0;
@@ -1319,6 +1472,7 @@ function kac(s) {
 // ------------------------------------------------------------ başlangıç
 
 cncAyar();
+ozelRenkleriYukle();
 ayarlariDoldur();
 formuDoldur();
 katalogCiz();

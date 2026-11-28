@@ -14,7 +14,9 @@ import { projeyiCoz, yerlestir, menteseSayisi, baglantiNoktalari, bantUzunlugu }
 import { yerlestirLevha, levhaNoktasi } from '../dolap/js/yerlesim.js';
 import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListesi, teklifHesapla, stokAnahtari, modulFiyatlari, sarfHesapla } from '../dolap/js/kesim.js';
 import { levhaDxf, levhalarDxf, delikKatmani } from '../dolap/js/dxf.js';
-import { KATALOG, renkBul, renkAdi, renkCss } from '../dolap/js/renkler.js';
+import { KATALOG, renkBul, renkAdi, renkCss, renkAra, gruplar, ozelRenkleriKaydet } from '../dolap/js/renkler.js';
+import { DEKORLAR } from '../dolap/js/kastamonu.js';
+import { kulpAyari, KULP_MODELLERI } from '../dolap/js/kulplar.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -918,7 +920,7 @@ test('modül kapak rengi parçalara geçiyor, her renk ayrı levhaya diziliyor',
     const m = p.moduller.find((x) => x.id === q.modulId);
     assert.equal(q.renk, m.kapakRenk || p.malzeme.kapak.renk);
   }
-  assert.ok(c.parcalar.some((q) => q.modulId === ustId && q.renk === 'Kastamonu Entegre|Beyaz|parlak'));
+  assert.ok(c.parcalar.some((q) => q.modulId === ustId && q.renk === 'Kastamonu Entegre|Evogloss|P100'));
   const plan = levhaPlani(c.parcalar, p);
   const kapakGrup = Object.values(plan).filter((x) => x.malzeme === 'kapak');
   assert.equal(kapakGrup.length, 2);
@@ -943,7 +945,82 @@ test('kesim listesinde renk ayrı satır ve CSV sütunu', () => {
   assert.ok(new Set(l.map((s) => s.renk)).size === 2);
   const csv = kesimCsv(kesimListesi(c.parcalar), p);
   assert.ok(csv.includes(';Malzeme;Renk;'));
-  assert.ok(csv.includes('Evogloss Beyaz (parlak)'));
+  assert.ok(csv.includes('Evogloss P100 Beyaz (parlak)'));
+});
+
+test('Kastamonu kataloğu: 300+ dekor, seriler, doku karoları, tezgâh ayrı', () => {
+  assert.ok(DEKORLAR.length >= 300, `${DEKORLAR.length} dekor`);
+  const kastamonu = KATALOG.filter((r) => r.marka === 'Kastamonu Entegre' && !r.gizli);
+  assert.equal(kastamonu.length, DEKORLAR.length);
+  assert.equal(new Set(kastamonu.map((r) => r.id)).size, kastamonu.length);
+  for (const r of kastamonu) {
+    assert.match(r.hex, /^#[0-9a-f]{6}$/);
+    assert.ok(Number.isInteger(r.karo) && r.karo >= 0);
+  }
+  const g = gruplar().map((x) => x.grup);
+  for (const s of ['Vision · düz renk', 'Vision · ahşap', 'Vision · fantazi', 'Evogloss · parlak', 'Evogloss · soft mat', 'Mattplus', 'Glossmax']) assert.ok(g.includes(s), s);
+  assert.ok(!g.some((x) => x.includes('tezgâh')), 'tezgâh dekorları kapak kartelasında');
+  assert.ok(gruplar({ tezgah: true }).some((x) => x.grup.includes('Technotop')));
+  const a339 = renkBul('Kastamonu Entegre|Vision|A339');
+  assert.equal(renkAdi(a339.id), 'A339 Yenice Meşe');
+  assert.equal(a339.doku, 'foto');
+  assert.ok(renkCss(a339.id).includes('kastamonu-dekor.jpg'));
+  assert.ok(!renkCss(a339.id).includes('"'), 'çift tırnak style özniteliğini bozar');
+  assert.equal(renkAdi('Kastamonu Entegre|Evogloss|P110'), 'Evogloss P110 Antrasit (parlak)');
+  assert.equal(renkBul('Kastamonu Entegre|Evogloss|P006').yuzey, 'mat');
+  // Eski projelerdeki kimlikler hâlâ bulunur ama kartelada görünmez.
+  assert.equal(renkBul('Kastamonu Entegre|Antrasit|parlak').id, 'Kastamonu Entegre|Antrasit|parlak');
+  assert.ok(!renkAra('').some((r) => r.gizli));
+  assert.ok(renkAra('yenice').some((r) => r.kod === 'A339'));
+  assert.ok(renkAra('d143').length >= 2);
+  assert.ok(KATALOG.some((r) => r.marka === 'AGT'));
+});
+
+test('kendi renklerim: eklenir, aranır, adı marka+kod+ad, fotoğraf doku olur', () => {
+  ozelRenkleriKaydet([{ id: 'ozel|t1', marka: 'Yıldız Entegre', kod: '1042', ad: 'Kaşmir', hex: '#c8b8a0', yuzey: 'mat' },
+    { id: 'ozel|t2', marka: '', kod: '', ad: 'Numune', hex: '#aaaaaa', foto: 'data:image/jpeg;base64,AAAA' }]);
+  assert.equal(renkAdi('ozel|t1'), 'Yıldız Entegre 1042 Kaşmir');
+  assert.ok(gruplar().some((g) => g.grup === 'Kendi renklerim' && g.renkler.length === 2));
+  assert.equal(renkBul('ozel|t2').doku, 'foto');
+  assert.ok(renkCss('ozel|t2').includes('data:image/jpeg'));
+  assert.ok(renkAra('kaşmir').some((r) => r.id === 'ozel|t1'));
+  ozelRenkleriKaydet([]);
+  assert.ok(!gruplar().some((g) => g.grup === 'Kendi renklerim'));
+});
+
+test('kulp modelleri: delik, hırdavat, modül kulpu, eski kulp aralığı', () => {
+  const sonuc = {};
+  for (const model of Object.keys(KULP_MODELLERI)) {
+    const p = varsayilanProje();
+    p.kulp = { model, aralik: 160, renk: 'siyah' };
+    const c = projeyiCoz(p);
+    const delik = c.parcalar.flatMap((q) => q.delikler).filter((d) => d.tur === 'kulp');
+    const h = hirdavatListesi(c, p);
+    sonuc[model] = { delik: delik.length, h };
+    // Delikler parçanın içinde.
+    for (const q of c.parcalar) for (const d of q.delikler.filter((x) => x.tur === 'kulp')) {
+      assert.ok(d.x > 0 && d.x < q.boy && d.y > 0 && d.y < q.en, `${model} ${q.ad} kulp deliği dışarıda`);
+    }
+  }
+  assert.equal(sonuc.cubuk.delik, 2 * sonuc.dugme.delik);
+  assert.ok(sonuc.cubuk.h.some((x) => x.ad === 'Çubuk kulp 160 mm (mat siyah)' && x.tutar > 0));
+  for (const m of ['profil', 'gola', 'basac', 'yok']) assert.equal(sonuc[m].delik, 0, m);
+  assert.ok(sonuc.profil.h.some((x) => x.ad.startsWith('Profil kulp') && x.adet > 0));
+  assert.ok(sonuc.gola.h.some((x) => x.ad.startsWith('Gola') && x.adet > 0));
+  assert.ok(sonuc.basac.h.some((x) => x.ad === 'Bas-aç mekanizması' && x.adet > 0));
+  assert.ok(!sonuc.yok.h.some((x) => /kulp|Gola|Bas-aç/i.test(x.ad)));
+  // Modül kendi kulpunu seçebilir.
+  const p = varsayilanProje();
+  p.moduller[0].kulpModel = 'dugme';
+  assert.equal(kulpAyari(p.moduller[0], p).model, 'dugme');
+  assert.equal(kulpAyari(p.moduller[1], p).model, 'cubuk');
+  // Eski proje: kulpAraligi 0 → kulpsuz.
+  assert.equal(kulpAyari(null, { kulpAraligi: 0 }).model, 'yok');
+  assert.equal(kulpAyari(null, { kulpAraligi: 192 }).aralik, 192);
+  // 3B ve çizim için ön yüz noktaları.
+  const kap = projeyiCoz(varsayilanProje()).parcalar.find((q) => q.grup === 'kapak' && q.hareket?.tip === 'kapak');
+  assert.equal(kap.kulp.noktalar.length, 2);
+  for (const [x, y] of kap.kulp.noktalar) assert.ok(x > 0 && x < kap.kutu.sx && y > 0 && y < kap.kutu.sy);
 });
 
 console.log('çıktılar');

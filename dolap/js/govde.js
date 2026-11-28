@@ -17,6 +17,7 @@
 import { HIRDAVAT, kapakTuru, dogrula, makineMi, evyeMi, dolguMu, bolumler } from './model.js';
 import { yerlestir, mekanNotlari } from './mekan.js';
 import { kertUygula } from './kertme.js';
+import { kulpAyari } from './kulplar.js';
 
 const RAY_BOSLUK = 13;                       // bilyalı ray, her yanda
 const RAY_BOYLARI = [600, 550, 500, 450, 400, 350, 300, 250];
@@ -111,6 +112,22 @@ function modulParcalari(m0, proje, hir, konum = {}) {
   const ta = proje.malzeme.arkalik.kalinlik;
   const tk = proje.malzeme.kapak.kalinlik;
   const g = proje.kapakBosluk;
+  const ku = kulpAyari(m0, proje);
+
+  /**
+   * Ön yüze kulp: delikler (çizim koordinatında) ve 3B / çizim için ön
+   * yüz koordinatındaki noktalar (sol-alttan, mm). cizimden: [x, y] → ön yüz.
+   * Çubukta iki delik eksen boyunca; düğmede tek delik merkezde.
+   */
+  const kulpKoy = (p, merkez, eksen, cizimden, kenar, uzunluk) => {
+    p.kulp = { model: ku.model, renk: ku.renk, aralik: ku.aralik, kenar, uzunluk };
+    if (ku.model === 'cubuk' || ku.model === 'dugme') {
+      const ofs = ku.model === 'cubuk' ? [-ku.aralik / 2, ku.aralik / 2] : [0];
+      const nokta = ofs.map((o) => (eksen === 'x' ? [merkez[0] + o, merkez[1]] : [merkez[0], merkez[1] + o]));
+      for (const [x, y] of nokta) p.delikler.push(delik(yuvarla(x), yuvarla(y), hir.kulp.cap, 'gecer', 'kulp'));
+      p.kulp.noktalar = nokta.map(([x, y]) => cizimden(x, y));
+    }
+  };
 
   // Davlumbaz yeri: boşluk + üstte kısa dolap (üst sıranın üst kotuna hizalı).
   let yKaydir = 0;
@@ -145,8 +162,8 @@ function modulParcalari(m0, proje, hir, konum = {}) {
         { x0: true, x1: true, y0: true, y1: true }, 'Arka yüz',
         { x: g / 2, y: 0, z: D, sx: dw, sy: dh, sz: tk }));
       p.hareket = { tip: 'devril' };
-      const K = proje.kulpAraligi;
-      if (K > 0) for (const s of [-1, 1]) p.delikler.push(delik(dh - 60, yuvarla(dw / 2 + (s * K) / 2), hir.kulp.cap, 'gecer', 'kulp'));
+      // Panelin çizimi: x = yükseklik, y = soldan; kulp üstte yatay.
+      if (ku.model === 'cubuk' || ku.model === 'dugme' || ku.model === 'profil') kulpKoy(p, [dh - 60, dw / 2], 'y', (x, y) => [y, x], 'ust', dw);
       baza();
     }
     return sonuc();
@@ -292,14 +309,14 @@ function modulParcalari(m0, proje, hir, konum = {}) {
         dk.delikler.push(delik(yn.x, yn.y, mh.tabanCap, mh.tabanDerinlik, 'mentese'));
       }
     }
-    // Kulp: menteşenin karşı kenarında, dikey.
-    const K = proje.kulpAraligi;
-    if (K > 0) {
-      const ku = hir.kulp;
-      let c = kulpYeri === 'ust' ? dh - ku.uc - K / 2 : ku.uc + K / 2;
-      if (dh < K + 2 * ku.uc) c = dh / 2;
-      const ky = mentese === 'sol' ? dw - ku.kenar : ku.kenar;
-      for (const s of [-1, 1]) p.delikler.push(delik(yuvarla(c + (s * K) / 2), ky, ku.cap, 'gecer', 'kulp'));
+    // Kulp: menteşenin karşı kenarında, dikey (çizimde x = yükseklik, y = soldan).
+    if (ku.model !== 'yok' && ku.model !== 'gola') {
+      const kh = hir.kulp;
+      const K = ku.model === 'cubuk' ? ku.aralik : 0;
+      let c = kulpYeri === 'ust' ? dh - kh.uc - K / 2 : kh.uc + K / 2;
+      if (dh < K + 2 * kh.uc) c = dh / 2;
+      const ky = mentese === 'sol' ? dw - kh.kenar : kh.kenar;
+      kulpKoy(p, [c, ky], 'x', (x, y) => [y, x], kulpYeri === 'ust' ? 'ust' : 'alt', dw);
     }
     return p;
   };
@@ -478,6 +495,9 @@ function modulParcalari(m0, proje, hir, konum = {}) {
   });
 
   if (m.tip !== 'ust' && boyTur !== 'buzdolabi' && !(m.asmaKot > 0)) baza();
+  if (ku.model === 'gola' && m.tip === 'alt' && parcalar.some((q) => q.grup === 'kapak' || q.grup === 'cekmeceOn')) {
+    cihazlar.push({ tip: 'gola', x: 0, y: H - 30, w: W, h: 30, d: D, renk: ku.renk });
+  }
 
   if (yKaydir) for (const p of parcalar) p.kutu.y += yKaydir;
   // Kolon kertmesi: kolonun içine giren parçalar oyulur, kısalır ya da bölünür.
@@ -512,9 +532,9 @@ function modulParcalari(m0, proje, hir, konum = {}) {
         { x: b.onX0, y: y0, z: D, sx: fw, sy: yuvarla(fh), sz: tk }));
       const hareket = { tip: 'cekmece', no: `${b.i}-${i}`, mesafe: L * 0.75 };
       on.hareket = hareket;
-      const K = proje.kulpAraligi;
-      if (K > 0 && fw > K + 40) {
-        for (const s of [-1, 1]) on.delikler.push(delik(yuvarla(fw / 2 + (s * K) / 2), yuvarla(fh / 2), hir.kulp.cap, 'gecer', 'kulp'));
+      // Çekmece önü çizimi: x = soldan, y = alttan; kulp ortada yatay.
+      if (ku.model !== 'yok' && ku.model !== 'gola' && !(ku.model === 'cubuk' && fw < ku.aralik + 40)) {
+        kulpKoy(on, [fw / 2, fh / 2], 'x', (x, y) => [x, y], 'ust', fw);
       }
       if (!L || Bw < 2 * t + 60) continue;
       const by = Math.max(t + 15, y0 + (fh - bh) / 2);

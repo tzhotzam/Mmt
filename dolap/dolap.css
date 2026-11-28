@@ -249,3 +249,17 @@ body.baski-etiket-sayfa { }
 .ek-dugme { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .ek-dugme input { width: 70px; padding: 5px 6px; font-size: 14px; }
 .ek-satir { grid-template-columns: 1fr auto; }
+
+.kartela-filtre { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px; margin-bottom: 10px; }
+.kartela-filtre select, .kartela-filtre input { padding: 8px 10px; font-size: 14px; background: var(--panel); }
+.renk-kart { position: relative; }
+.renk-kart .sil { position: absolute; top: 3px; right: 3px; padding: 1px 6px; font-size: 11px; border-radius: 6px; background: rgba(0,0,0,0.55); color: #fff; border: 0; }
+.ozel-renk { margin-top: 10px; }
+.ozel-renk input[type="color"] { width: 100%; height: 40px; padding: 2px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+.or-foto { grid-column: 1 / -1; }
+.kartela .bos-sonuc { font-size: 12.5px; color: var(--muted); }
+
+.kulp-kartlar { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.kulp-kart { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px; border-radius: 10px; background: var(--panel); font-size: 11.5px; font-weight: 600; text-align: center; }
+.kulp-kart svg { width: 64px; height: 44px; }
+.kulp-kart.secili { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }

@@ -201,6 +201,17 @@
               <option value="yok">Kapaksız (açık raf)</option>
             </select>
           </label>
+          <label data-goster="kapakli">Kulp
+            <select data-m="kulpModel">
+              <option value="">Projenin kulpu</option>
+              <option value="cubuk">Çubuk kulp</option>
+              <option value="dugme">Düğme kulp</option>
+              <option value="profil">Profil kulp</option>
+              <option value="gola">Gola kanal</option>
+              <option value="basac">Bas-aç</option>
+              <option value="yok">Kulpsuz</option>
+            </select>
+          </label>
           <label data-goster="renkli">Kapak rengi
             <select data-m="kapakRenk" data-renk data-bos="Proje rengi"></select>
           </label>
@@ -254,8 +265,6 @@
           </select>
         </label>
         <label>Kapak arası boşluk (mm) <input type="number" data-yol="kapakBosluk" min="0" max="10" step="0.5"></label>
-        <label>Kulp aralığı (mm) <input type="number" data-yol="kulpAraligi" min="0" max="640" step="32">
-          <small>0 = kulpsuz</small></label>
         <label>Ayak yüksekliği (mm) <input type="number" data-yol="ayakYukseklik" min="0" max="200" step="5"></label>
         <label>Üst dolap alt kotu (mm) <input type="number" data-yol="ustAltKot" min="1000" max="2000" step="10">
           <small>yerden</small></label>
@@ -263,17 +272,57 @@
         <label class="check"><input type="checkbox" data-yol="tezgah"> Tezgâh (görsel)</label>
       </div>
       <div class="kartela-kutu">
+        <div class="kartela-bas"><b>Kulp</b></div>
+        <div id="kulp-kartlar" class="kulp-kartlar"></div>
+        <div class="grid">
+          <label data-kulp="cubuk">Delik aralığı (mm)
+            <select data-yol="kulp.aralik" data-sayi>
+              <option>96</option><option>128</option><option>160</option><option>192</option>
+              <option>224</option><option>256</option><option>320</option><option>448</option>
+            </select>
+          </label>
+          <label>Kulp rengi
+            <select data-yol="kulp.renk">
+              <option value="inox">İnox</option><option value="siyah">Mat siyah</option><option value="altin">Altın</option>
+              <option value="bronz">Bronz</option><option value="beyaz">Beyaz</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint">Çubuk ve düğme kulpta delikler (Ø5, boydan) DXF ve G-code'a girer. Profil, gola ve bas-aç deliksizdir;
+          metresi ya da adedi hırdavat listesine girer. Bir modülün kulpu, modül ayarlarından ayrıca değiştirilebilir.</p>
+      </div>
+      <div class="kartela-kutu">
         <div class="kartela-bas">
-          <b>Kapak rengi kartelası</b>
+          <b>Renk kartelası</b>
           <div class="segmented-buttons kartela-hedef" role="group" aria-label="Rengi nereye uygula">
             <button type="button" class="seg active" data-hedef="hepsi">Tüm kapaklar</button>
             <button type="button" class="seg" data-hedef="modul">Seçili modül</button>
             <button type="button" class="seg" data-hedef="govde">Gövde</button>
+            <button type="button" class="seg" data-hedef="tezgah">Tezgâh</button>
           </div>
         </div>
+        <div class="kartela-filtre">
+          <select id="kartela-grup" aria-label="Seri"></select>
+          <input type="search" id="kartela-ara" placeholder="Kod ya da ad ara (D143, meşe, antrasit…)" aria-label="Renk ara">
+        </div>
         <div id="kartela" class="kartela"></div>
-        <p class="hint">Kastamonu Entegre dekor adları bayi listelerinden derlendi. Ekrandaki ton yaklaşıktır;
-          müşteriye göstermeden önce gerçek numuneyle karşılaştırın.</p>
+        <details class="ozel-renk">
+          <summary>Kendi rengini ekle</summary>
+          <div class="grid">
+            <label>Marka <input type="text" id="or-marka" placeholder="ör. Yıldız Entegre"></label>
+            <label>Kod <input type="text" id="or-kod" placeholder="ör. 1042"></label>
+            <label>Ad <input type="text" id="or-ad" placeholder="ör. Kaşmir"></label>
+            <label>Renk <input type="color" id="or-renk" value="#c8b8a0"></label>
+            <label>Yüzey <select id="or-yuzey"><option value="mat">Mat</option><option value="parlak">Parlak</option></select></label>
+            <label>Desen <select id="or-doku"><option value="">Düz</option><option value="ahsap">Ahşap</option><option value="mermer">Mermer</option></select></label>
+            <label class="upload small ghost or-foto"><input type="file" id="or-foto" accept="image/*"><span id="or-foto-ad">Numune fotoğrafı (isteğe bağlı)</span></label>
+          </div>
+          <div class="actions"><button type="button" id="or-ekle" class="primary">Kartelaya ekle</button></div>
+          <p class="hint">Fotoğraf yüklerseniz kapakta o doku görünür; rengi fotoğraftan ölçülür. Kendi renkleriniz bu
+            bilgisayarda saklanır ve projeyi kaydedince dosyaya da girer.</p>
+        </details>
+        <p class="hint">Kastamonu Entegre renkleri ve numune dokuları firmanın ürün kataloğundan alındı; AGT adları bayi
+          listelerinden. Ekrandaki ton yaklaşıktır, müşteriye göstermeden önce gerçek numuneyle karşılaştırın.</p>
       </div>
       <details class="gelismis">
         <summary>Camlı kapak ölçüleri</summary>

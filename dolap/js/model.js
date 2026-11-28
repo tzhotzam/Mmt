@@ -34,9 +34,9 @@ export const LEVHA_HAZIR = [
 
 /** Örnek projede kullanılan renkler (kimlikler renkler.js'ten). */
 export const RENK_VARSAYILAN = {
-  govde: 'Kastamonu Entegre|D152|mat',          // D152 Opak Beyaz
-  kapak: 'Kastamonu Entegre|Antrasit|parlak',   // Evogloss Antrasit
-  ustKapak: 'Kastamonu Entegre|Beyaz|parlak',   // Evogloss Beyaz
+  govde: 'Kastamonu Entegre|Vision|D152',       // D152 Opak Beyaz
+  kapak: 'Kastamonu Entegre|Evogloss|P110',     // Evogloss P110 Antrasit
+  ustKapak: 'Kastamonu Entegre|Evogloss|P100',  // Evogloss P100 Beyaz
 };
 
 /**
@@ -134,17 +134,19 @@ export function varsayilanProje() {
     bant: { kalinlik: 0.8, kesimdenDus: true },
     baglanti: 'minifix',           // minifix | kavela | minifix+kavela | vida
     kapakBosluk: 3,
-    kulpAraligi: 128,               // 0 = kulpsuz (gola / bas-aç)
+    kulp: { model: 'cubuk', aralik: 128, renk: 'inox' },   // kulplar.js: cubuk | dugme | profil | gola | basac | yok
     ayakYukseklik: 100,
     baza: true,
     ustAltKot: 1450,                // üst dolapların yerden alt kotu
     tezgah: true,
+    tezgahRenk: '',                 // boş = gri; Technotop / Neotop dekoru seçilebilir
+    ozelRenkler: [],                // projede kullanılan kendi renklerim (dosyayla taşınır)
     // Camlı kapak: MDF çerçevede pencere boydan kesilir, arkaya cam lambası oyulur.
     cam: { tur: 'seffaf', cerceve: 60, lamba: 10, lambaDerinlik: 8, kalinlik: 4, bosluk: 1.5 },
     fiyat: {
       levha: 1650, kapakLevha: 2400, arkalikLevha: 650, bantMetre: 9, camM2: 650, aluminyumM2: 3200,
       // Hırdavat birim fiyatları (₺). Ray: çift fiyatı.
-      hirdavat: { minifix: 4, kavela: 0.5, vida: 1.5, mentese: 55, rafPimi: 1, kulp: 75, ayak: 15, aski: 40, tepsi: 450, ray: 260, boru: 120, boruTutucu: 15 },
+      hirdavat: { minifix: 4, kavela: 0.5, vida: 1.5, mentese: 55, rafPimi: 1, kulp: 75, ayak: 15, aski: 40, tepsi: 450, ray: 260, boru: 120, boruTutucu: 15, kulpDugme: 45, kulpProfil: 350, gola: 420, basac: 85 },
       // Sarf ve fason
       tutkalKg: 180, tutkalGrBantM: 5, tutkalGrKavela: 2,   // bant tutkalı g/m, kavela tutkalı g/adet
       montajVidasi: 0.4,                                    // ₺/adet; %10 fire eklenir
@@ -180,6 +182,7 @@ export function modul(tip, ozel = {}) {
     kapak: 'otomatik',             // otomatik | tek | cift | cekmece | yok
     mentese: 'sol',                // tek kapakta menteşe tarafı
     kapakRenk: '',                 // boş = projenin kapak rengi
+    kulpModel: '',                 // boş = projenin kulpu
     cam: 'yok',                    // yok | cerceve (MDF + cam, CNC) | aluminyum (hazır)
     altTur: 'normal',              // alt: normal | evye | firin | bulasik | bulasikSolo | camasir
     boyTur: 'normal',              // boy: normal | firin | buzdolabi

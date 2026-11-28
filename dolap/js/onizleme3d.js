@@ -1,7 +1,8 @@
 // three.js ile dolap önizlemesi: her parça bir kutu, kapaklar menteşesinden
 // döner, çekmeceler kayar. Bir modüle tıklayınca seçilir.
 
-import { renkBul } from './renkler.js';
+import { renkBul, KARO } from './renkler.js';
+import { KULP_RENKLERI } from './kulplar.js';
 import { makineMi, dolguMu } from './model.js';
 import { tezgahVar } from './mekan.js';
 import { izgara } from './kertme.js';
@@ -144,19 +145,57 @@ export async function olustur3d(kap, { secince } = {}) {
     return t;
   }
 
+  // Katalog numunesi (sprite karosu) ya da kullanıcının fotoğrafı → doku.
+  // Resim yüklenene kadar ortalama renk görünür, gelince doku oturur.
+  let sprite = null;
+  const spriteBekleyen = [];
+  function spriteAl(cb) {
+    if (sprite?.complete && sprite.naturalWidth) return cb(sprite);
+    spriteBekleyen.push(cb);
+    if (sprite) return;
+    sprite = new Image();
+    sprite.onload = () => { for (const f of spriteBekleyen.splice(0)) f(sprite); };
+    sprite.src = new URL('../assets/kastamonu-dekor.jpg', import.meta.url).href;
+  }
+  function fotoDoku(r, m) {
+    const tv = document.createElement('canvas');
+    tv.width = 256; tv.height = 256;
+    const c = tv.getContext('2d');
+    const bitir = (img, sx, sy, sw, sh) => {
+      // Karo yatay (96×48): iki kez üst üste çizilip kareye tamamlanır.
+      c.drawImage(img, sx, sy, sw, sh, 0, 0, 256, 128);
+      c.drawImage(img, sx, sy, sw, sh, 0, 128, 256, 128);
+      const t = new THREE.CanvasTexture(tv);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 4;
+      m.map = t;
+      m.color.set(0xffffff);
+      m.needsUpdate = true;
+    };
+    if (r.foto) {
+      const img = new Image();
+      img.onload = () => bitir(img, 0, 0, img.naturalWidth, img.naturalHeight);
+      img.src = r.foto;
+    } else {
+      spriteAl((img) => bitir(img, (r.karo % KARO.kolon) * KARO.w, Math.floor(r.karo / KARO.kolon) * KARO.h, KARO.w, KARO.h));
+    }
+  }
+
   const malzOnbellek = new Map();
   /** Katalogdaki renkten malzeme: parlak ise düşük pürüz ve güçlü yansıma. */
   function renkMalz(id) {
     if (malzOnbellek.has(id)) return malzOnbellek.get(id);
     const r = renkBul(id);
     const parlak = r.yuzey === 'parlak';
+    const foto = r.doku === 'foto';
     const m = new THREE.MeshStandardMaterial({
-      color: r.doku ? 0xffffff : new THREE.Color(r.hex),
-      map: r.doku ? doku(r) : null,
+      color: r.doku && !foto ? 0xffffff : new THREE.Color(r.hex),
+      map: r.doku && !foto ? doku(r) : null,
       roughness: parlak ? 0.08 : r.doku === 'mermer' ? 0.35 : 0.62,
       metalness: 0,
       envMapIntensity: parlak ? 1.6 : 0.35,
     });
+    if (foto) fotoDoku(r, m);
     malzOnbellek.set(id, m);
     return m;
   }
@@ -166,7 +205,7 @@ export async function olustur3d(kap, { secince } = {}) {
       govde: renkMalz(proje.malzeme.govde.renk),
       kapak: renkMalz(proje.malzeme.kapak.renk),
       arkalik: new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.9 }),
-      tezgah: new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.35 }),
+      tezgah: proje.tezgahRenk ? renkMalz(proje.tezgahRenk) : new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.35 }),
       ayak: new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.6 }),
     };
   }
@@ -335,6 +374,13 @@ export async function olustur3d(kap, { secince } = {}) {
       const kol2 = kol.clone();
       kol2.position.y = c.y + c.h * 0.45;
       g.add(b, cizgi, kol, kol2);
+    } else if (c.tip === 'gola') {
+      // Kapak üstünde kanal: koyu boşluk + metal profil dudağı.
+      const kanal = kutu(c.w, c.h, 40, new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.8 }));
+      kanal.position.set(c.w / 2, c.y + c.h / 2, c.d - 15);
+      const dudak = kutu(c.w, 4, 22, kulpMalz(c.renk));
+      dudak.position.set(c.w / 2, c.y + 2, c.d + 2);
+      g.add(kanal, dudak);
     } else if (c.tip === 'aski') {
       const boru = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 12.5, c.w, 20), inox);
       boru.rotation.z = Math.PI / 2;
@@ -349,6 +395,47 @@ export async function olustur3d(kap, { secince } = {}) {
       g.add(sap, kasa);
     }
     return g;
+  }
+
+  const kulpMalzOnbellek = new Map();
+  function kulpMalz(renk) {
+    if (!kulpMalzOnbellek.has(renk)) {
+      const r = KULP_RENKLERI[renk] || KULP_RENKLERI.inox;
+      kulpMalzOnbellek.set(renk, new THREE.MeshStandardMaterial({ color: r.hex, metalness: r.metal, roughness: 0.3, envMapIntensity: 1.4 }));
+    }
+    return kulpMalzOnbellek.get(renk);
+  }
+
+  /** Kapak / çekmece önüne kulp; ağ kapağın çocuğu olur, kapakla birlikte döner. */
+  function kulpEkle(mesh, p, k) {
+    const ku = p.kulp;
+    const mz = kulpMalz(ku.renk);
+    const yer = (lx, ly) => [lx - k.sx / 2, ly - k.sy / 2];
+    const on = k.sz / 2;
+    if (ku.noktalar?.length === 2) {
+      const [a, b] = ku.noktalar.map(([x, y]) => yer(x, y));
+      const uz = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, uz + 40, 16), mz);
+      bar.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, on + 28);
+      if (Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1])) bar.rotation.z = Math.PI / 2;
+      mesh.add(bar);
+      for (const [x, y] of [a, b]) {
+        const ayak = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 28, 12), mz);
+        ayak.rotation.x = Math.PI / 2;
+        ayak.position.set(x, y, on + 14);
+        mesh.add(ayak);
+      }
+    } else if (ku.noktalar?.length === 1) {
+      const [x, y] = yer(...ku.noktalar[0]);
+      const d = new THREE.Mesh(new THREE.CylinderGeometry(14, 10, 24, 20), mz);
+      d.rotation.x = Math.PI / 2;
+      d.position.set(x, y, on + 12);
+      mesh.add(d);
+    } else if (ku.model === 'profil') {
+      const pr = new THREE.Mesh(new THREE.BoxGeometry(k.sx - 4, 30, 20), mz);
+      pr.position.set(0, ku.kenar === 'alt' ? -k.sy / 2 + 10 : k.sy / 2 - 10, on + 6);
+      mesh.add(pr);
+    }
   }
 
   function temizle() {
@@ -393,6 +480,7 @@ export async function olustur3d(kap, { secince } = {}) {
             mesh.add(d);
           }
         } else mesh = kutu(k.sx, k.sy, k.sz, malz);
+        if (p.kulp) kulpEkle(mesh, p, k);
         kayit.mesh.push(mesh);
         const h = p.hareket;
         if (h?.tip === 'devril') {
