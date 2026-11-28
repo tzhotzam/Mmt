@@ -5,13 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { varsayilanProje, modul, engel, HIRDAVAT, kapakTuru, ALT_TURLERI, BOY_TURLERI, UST_TURLERI, makineMi } from '../dolap/js/model.js';
-import { cepheSvg, etiketlerHtml, barkodSvg, teklifHtml } from '../dolap/js/teknik.js';
+import { cepheSvg, etiketlerHtml, barkodSvg, teklifHtml, kesimListesiHtml, maliyetRaporuHtml } from '../dolap/js/teknik.js';
+import { uretimCoz } from '../dolap/js/uretim.js';
 import { levhaGcode, pasolar, CNC_VARSAYILAN } from '../dolap/js/gcode.js';
 import { KATALOG as MODUL_KATALOG, katalogOzel, boslukDoldur } from '../dolap/js/katalog.js';
 import { eklenirseTasar, kalanYer } from '../dolap/js/mekan.js';
 import { projeyiCoz, yerlestir, menteseSayisi, baglantiNoktalari, bantUzunlugu } from '../dolap/js/govde.js';
 import { yerlestirLevha, levhaNoktasi } from '../dolap/js/yerlesim.js';
-import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListesi, teklifHesapla, stokAnahtari } from '../dolap/js/kesim.js';
+import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListesi, teklifHesapla, stokAnahtari, modulFiyatlari, sarfHesapla } from '../dolap/js/kesim.js';
 import { levhaDxf, levhalarDxf, delikKatmani } from '../dolap/js/dxf.js';
 import { KATALOG, renkBul, renkAdi, renkCss } from '../dolap/js/renkler.js';
 
@@ -774,6 +775,124 @@ test('kütüphane ve boşluk doldurma: standart ölçüler, dolgu ≤ 150', () =
   const c = projeyiCoz(p);
   assert.deepEqual(c.parcalar.map((q) => q.ad).sort(), ['Baza', 'Dolgu paneli']);
   assert.ok(!hirdavatListesi(c, p).some((x) => x.anahtar === 'ayak'));
+});
+
+console.log('çok daire, ürün türleri, maliyet (KesApp karşılaştırması)');
+
+test('çok daire: kesim listesi, levha, hırdavat ve maliyet adetle çarpılır', () => {
+  const p = varsayilanProje();
+  const c = projeyiCoz(p);
+  const tek = uretimCoz(p, c);
+  p.adet = 5;
+  const u = uretimCoz(p, c);
+  assert.equal(u.daireSayisi, 5);
+  assert.equal(u.parcalar.length, c.parcalar.length * 5);
+  assert.equal(new Set(u.parcalar.map((q) => q.uid)).size, u.parcalar.length);
+  const k1 = kesimListesi(tek.parcalar, 'toplu').reduce((a, s) => a + s.adet, 0);
+  assert.equal(kesimListesi(u.parcalar, 'toplu').reduce((a, s) => a + s.adet, 0), k1 * 5);
+  const h1 = Object.fromEntries(hirdavatListesi(tek, p).map((x) => [x.anahtar, x.adet]));
+  const h5 = Object.fromEntries(hirdavatListesi(u, p).map((x) => [x.anahtar, x.adet]));
+  assert.equal(h5.minifix, h1.minifix * 5);
+  assert.equal(h5.mentese, h1.mentese * 5);
+  const plan1 = levhaPlani(tek.parcalar, p), plan5 = levhaPlani(u.parcalar, p);
+  const yer = (pl) => Object.values(pl).reduce((a, x) => a + x.levhalar.reduce((b, l) => b + l.yerlesim.length, 0), 0);
+  assert.equal(yer(plan5), yer(plan1) * 5);
+  const lv = (pl) => Object.values(pl).reduce((a, x) => a + x.levhalar.length, 0);
+  assert.ok(lv(plan5) <= lv(plan1) * 5, 'toplu yerleşim daha çok levha harcadı');
+  // Montaj daire başına.
+  p.teklif.montaj = 1000;
+  const t5 = teklifHesapla(u, plan5, p);
+  assert.equal(t5.iscilik, t5.modulSay * p.teklif.iscilikModul + 5000);
+});
+
+test('başka proje aynı kesim planına eklenir, numaralar karışmaz', () => {
+  const p = varsayilanProje();
+  const ek = varsayilanProje();
+  ek.ad = 'Banyo';
+  ek.moduller = [modul('alt', { w: 600, altTur: 'evye', h: 550, d: 460, tezgahYok: true })];
+  p.ekProjeler = [{ id: 'e1', ad: 'Banyo', adet: 3, veri: ek }];
+  const c = projeyiCoz(p);
+  const u = uretimCoz(p, c);
+  assert.equal(u.daireSayisi, 4);
+  const ekParca = u.parcalar.filter((q) => q.projeOnEk === 'P2·');
+  assert.equal(ekParca.length, projeyiCoz(ek).parcalar.length * 3);
+  assert.ok(ekParca.every((q) => q.no.startsWith('P2·M1-')));
+  const l = kesimListesi(u.parcalar, 'modul');
+  assert.ok(l.some((s) => s.modulEtiket === 'P2·M1'));
+  assert.ok(l.some((s) => s.modulEtiket === 'M1'));
+  // Kalınlık farkı uyarılır.
+  ek.malzeme.govde.kalinlik = 16;
+  assert.ok(uretimCoz(p, c).uyarilar.some((x) => x.includes('16 mm')));
+});
+
+test('ürün türleri: asma dolap ayaksız, üst tabla, tezgâhsız, askı borusu', () => {
+  const p = varsayilanProje();
+  p.mekan.engeller = [];
+  p.moduller = [
+    modul('alt', { w: 600, asmaKot: 350, ustTabla: true, tezgahYok: true, rafSayisi: 0 }),
+    modul('boy', { w: 800, h: 2200, d: 600, aski: true, sabitRaf: 1850, rafSayisi: 0, ustRafSayisi: 0 }),
+  ];
+  const c = projeyiCoz(p);
+  const [a, b] = c.moduller;
+  assert.equal(a.konum.y, 350);
+  assert.ok(a.parcalar.some((q) => q.ad === 'Üst tabla') && !a.parcalar.some((q) => q.grup === 'kusak'));
+  assert.ok(!a.parcalar.some((q) => q.ad === 'Baza'));
+  assert.equal(b.cihazlar.filter((x) => x.tip === 'aski').length, 1);
+  const h = Object.fromEntries(hirdavatListesi(c, p).map((x) => [x.anahtar, x.adet]));
+  assert.equal(h.aski, 2);                 // asma alt dolap askı takımıyla asılır
+  assert.equal(h.ayak, 6);                 // yalnız gardırop ayaklı (800 > 600 → 6)
+  assert.ok(h.boru > 0.7 && h.boru <= 0.8);
+  assert.equal(h.boruTutucu, 2);
+  const kat = MODUL_KATALOG.map((g) => g.grup);
+  for (const g of ['Banyo', 'Vestiyer', 'Gardırop', 'TV']) assert.ok(kat.includes(g), g);
+});
+
+test('kütüphaneden 90 cm üstü raflı dolap ara dikmeyle gelir', () => {
+  const alt = MODUL_KATALOG.find((g) => g.grup === 'Alt').ogeler[0];
+  assert.equal(katalogOzel(alt, 1200).bolme, 1);
+  assert.equal(katalogOzel(alt, 600).bolme, undefined);
+  const p = varsayilanProje();
+  p.mekan.engeller = [];
+  p.moduller = [modul('alt', katalogOzel(alt, 1200))];
+  assert.deepEqual(projeyiCoz(p).uyarilar, []);
+});
+
+test('sarf ve fason: tutkal, fireli vida, lake, dışarıda kesim', () => {
+  const p = varsayilanProje();
+  p.fiyat.kapakIslem = 'lake';
+  p.fiyat.fasonLevha = 150;
+  const c = projeyiCoz(p);
+  const plan = levhaPlani(c.parcalar, p);
+  const s = sarfHesapla(c, p);
+  assert.ok(s.tutkalGr > 0 && s.vida > 0);
+  const h = Object.fromEntries(hirdavatListesi(c, p).map((x) => [x.anahtar, x.adet]));
+  assert.equal(s.vida, Math.ceil(((h.mentese || 0) * 4 + (h.ray || 0) * 8 + (h.aski || 0) * 4 + (h.boruTutucu || 0) * 2) * 1.1));
+  const m = maliyet(c, plan, p);
+  const ad = m.kalemler.map((k) => k.ad);
+  assert.ok(ad.includes('Tutkal') && ad.some((x) => x.startsWith('Kapak lake')) && ad.includes('Ebatlama / CNC fason'));
+  const n = Object.values(plan).reduce((a, x) => a + x.levhalar.length, 0);
+  assert.equal(m.kalemler.find((k) => k.ad === 'Ebatlama / CNC fason').tutar, n * 150);
+});
+
+test('modül başına fiyat toplamı teklifi tutar; teklif, kesim ve maliyet raporu HTML', () => {
+  const p = varsayilanProje();
+  p.adet = 2;
+  const c = projeyiCoz(p);
+  const u = uretimCoz(p, c);
+  const plan = levhaPlani(u.parcalar, p);
+  const h = teklifHesapla(u, plan, p);
+  const mf = modulFiyatlari(u, plan, p, h);
+  const top = mf.moduller.reduce((a, x) => a + x.fiyat, 0) + mf.montaj;
+  assert.ok(Math.abs(top - h.toplam) <= mf.moduller.length, `${top} ≠ ${h.toplam}`);
+  assert.ok(mf.moduller.every((x) => x.fiyat >= 0));
+  const html = teklifHtml(u, p, h, new Date(2026, 10, 28), { gorsel: 'data:image/jpeg;base64,AAAA', modulFiyat: mf });
+  assert.ok(html.includes('tk-gorsel') && html.includes('Daire başı'));
+  // Satırlar tek daireden: her modül bir kez.
+  assert.equal((html.match(/<td>M1<\/td>/g) || []).length, 1);
+  const kl = kesimListesiHtml(kesimListesi(u.parcalar, 'modul'), p, { daire: 2 });
+  assert.ok(kl.includes('2 daire') && kl.includes('kl-grup'));
+  const mr = maliyetRaporuHtml(p, { maliyet: maliyet(u, plan, p), hirdavat: hirdavatListesi(u, p), hesap: h, modulFiyat: mf, daire: 2 });
+  assert.ok(mr.includes('Modül başına fiyat') && mr.includes('Müşteriye fiyat'));
 });
 
 console.log('renkler');

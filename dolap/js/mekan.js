@@ -28,7 +28,21 @@ function dikey(m, proje) {
   const a = proje.ayakYukseklik;
   if (m.tip === 'ust') return [proje.ustAltKot, proje.ustAltKot + m.h];
   if (m.tip === 'boy') return [0, a + m.h];
-  return [0, a + m.h + (proje.tezgah ? TEZGAH : 0)];
+  const tz = tezgahVar(m, proje) ? TEZGAH : 0;
+  if (m.asmaKot > 0) return [m.asmaKot, m.asmaKot + m.h + tz];
+  return [0, a + m.h + tz];
+}
+
+/** Bu alt dolabın üstüne tezgâh gelir mi? */
+export function tezgahVar(m, proje) {
+  return m.tip === 'alt' && proje.tezgah && !m.tezgahYok && !m.ustTabla;
+}
+
+/** Modülün gövde altının yerden yüksekliği. */
+export function modulKotu(m, proje) {
+  if (m.tip === 'ust') return proje.ustAltKot;
+  if (m.tip === 'alt' && m.asmaKot > 0) return m.asmaKot;
+  return proje.ayakYukseklik;
 }
 
 /**
@@ -76,7 +90,7 @@ export function yerlestir(proje) {
       if (!e) break;
       s = e.x + e.w;
     }
-    const y = m.tip === 'ust' ? proje.ustAltKot : proje.ayakYukseklik;
+    const y = modulKotu(m, proje);
     // Önüne dolap konan kolon: derinlik kısalır. Kertilecek kolon: modül
     // içi koordinatta bir kutu olarak kaydedilir; parçalar ondan oyulur.
     let dAzalt = 0;

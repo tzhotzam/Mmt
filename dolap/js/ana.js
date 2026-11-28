@@ -1,10 +1,11 @@
 // Dolap programının arayüzü: proje durumu → hesap → çizim.
 
 import { varsayilanProje, modul, LEVHA_HAZIR, kapakTuru, ALT_TURLERI, BOY_TURLERI, UST_TURLERI, ENGEL_TURLERI, engel, makineMi, bolmeliOlabilir, bolumler } from './model.js';
-import { cepheSvg, etiketlerHtml, teklifHtml } from './teknik.js';
+import { cepheSvg, etiketlerHtml, teklifHtml, kesimListesiHtml, maliyetRaporuHtml } from './teknik.js';
+import { uretimCoz } from './uretim.js';
 import { gruplar as renkGruplari, renkAdi, renkCss, renkBul } from './renkler.js';
 import { projeyiCoz } from './govde.js';
-import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListesi, teklifHesapla, stokAnahtari, MALZEME_ADI } from './kesim.js';
+import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListesi, teklifHesapla, stokAnahtari, modulFiyatlari, MALZEME_ADI } from './kesim.js';
 import { levhaGcode, POSTLAR, CNC_VARSAYILAN, sureYaz } from './gcode.js';
 import { KATALOG, katalogOzel, boslukDoldur, STANDART } from './katalog.js';
 import { eklenirseTasar, kalanYer, kolonModu } from './mekan.js';
@@ -25,7 +26,7 @@ const durum = {
   levhaNo: 0,
   liste: 'modul',
 };
-let cozum = null, plan = null, levhaKutulari = [];
+let cozum = null, uretim = null, plan = null, levhaKutulari = [];
 let uc = null;
 
 // ------------------------------------------------------------ saklama
@@ -81,11 +82,13 @@ function sonra() {
 
 function hesapla() {
   cozum = projeyiCoz(proje);
-  plan = levhaPlani(cozum.parcalar, proje, artiklar);
+  // Üretim: tasarım × adet + eklenen projeler. Kesim, levha, maliyet bundan.
+  uretim = uretimCoz(proje, cozum);
+  plan = levhaPlani(uretim.parcalar, proje, artiklar);
   if (!plan[durum.levhaMalzeme]) durum.levhaMalzeme = Object.keys(plan)[0] || 'govde';
   const lv = plan[durum.levhaMalzeme]?.levhalar.length || 0;
   durum.levhaNo = Math.min(durum.levhaNo, Math.max(0, lv - 1));
-  if (durum.parcaNo && !cozum.parcalar.some((p) => p.no === durum.parcaNo)) durum.parcaNo = null;
+  if (durum.parcaNo && !uretim.parcalar.some((p) => p.no === durum.parcaNo)) durum.parcaNo = null;
 
   modulListesi();
   mekanCiz();
@@ -96,6 +99,7 @@ function hesapla() {
   hirdavatTablosu();
   kartelaCiz();
   artikCiz();
+  ekProjeCiz();
   katalogCiz();
   gcodeCiz();
   teklifCiz();
@@ -436,7 +440,11 @@ function gcodeCiz() {
 // ------------------------------------------------------------ teklif
 
 function teklifCiz() {
-  const h = teklifHesapla(cozum, plan, proje);
+  const h = teklifHesapla(uretim, plan, proje);
+  const mf = modulFiyatlari(uretim, plan, proje, h);
+  $('#modul-fiyat-tablo').innerHTML = '<thead><tr><th>Modül</th><th>Fiyat (KDV dahil)</th></tr></thead><tbody>' +
+    mf.moduller.filter((x) => x.daire <= 1).map((x) => `<tr><td>${kac(x.projeOnEk)}M${x.no} ${kac(x.ad)}</td><td>${para(x.fiyat)}</td></tr>`).join('') +
+    (mf.montaj ? `<tr><td>Montaj</td><td>${para(mf.montaj)}</td></tr>` : '') + '</tbody>';
   const satir = (a, b, kalin) => `<tr${kalin ? ' class="kalin"' : ''}><td>${a}</td><td>${para(b)}</td></tr>`;
   $('#teklif-tablo').innerHTML = '<tbody>' +
     satir('Malzeme (levha, bant, cam)', h.malz) +
@@ -448,11 +456,69 @@ function teklifCiz() {
     `</tbody><tfoot><tr><td>Müşteriye fiyat (KDV dahil)</td><td>${para(h.toplam)}</td></tr></tfoot>`;
 }
 $('#teklif-yazdir').addEventListener('click', () => {
-  yazdir(teklifHtml(cozum, proje, teklifHesapla(cozum, plan, proje)), 'portrait');
+  const h = teklifHesapla(uretim, plan, proje);
+  const gorsel = $('#teklif-gorsel').checked && uc?.goruntu ? uc.goruntu(1800, 1000) : null;
+  const modulFiyat = $('#teklif-modul-fiyat').checked ? modulFiyatlari(uretim, plan, proje, h) : null;
+  yazdir(teklifHtml(uretim, proje, h, new Date(), { gorsel, modulFiyat }), 'portrait');
+});
+$('#maliyet-yazdir').addEventListener('click', () => {
+  const h = teklifHesapla(uretim, plan, proje);
+  yazdir(maliyetRaporuHtml(proje, {
+    maliyet: maliyet(uretim, plan, proje), hirdavat: hirdavatListesi(uretim, proje), hesap: h,
+    modulFiyat: modulFiyatlari(uretim, plan, proje, h), daire: uretim.daireSayisi,
+  }), 'portrait');
+});
+$('#kesim-yazdir').addEventListener('click', () => {
+  yazdir(kesimListesiHtml(kesimListesi(uretim.parcalar, durum.liste), proje, { daire: uretim.daireSayisi }), 'portrait');
+});
+$('#gorsel-al').addEventListener('click', () => {
+  const url = uc?.goruntu?.();
+  if (!url) return;
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${dosyaAdi()}_3b.jpg`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+});
+
+// ------------------------------------------------------------ ek projeler (aynı kesim planı)
+
+function ekProjeCiz() {
+  const kap = $('#ek-projeler');
+  const l = proje.ekProjeler || [];
+  kap.innerHTML = l.length ? '' : '<p class="hint">Bu projeyle birlikte kesilecek başka proje yok.</p>';
+  for (const e of l) {
+    const d = document.createElement('div');
+    d.className = 'artik-satir ek-satir';
+    d.innerHTML = `<span><b></b> · ${e.veri?.moduller?.length || 0} modül</span>
+      <span class="ek-dugme"><input type="number" min="1" max="500" step="1" aria-label="Adet"> adet <button type="button" class="ghost tehlike">Çıkar</button></span>`;
+    d.querySelector('b').textContent = e.ad;
+    const inp = d.querySelector('input');
+    inp.value = e.adet || 1;
+    inp.addEventListener('input', () => { const v = parseInt(inp.value, 10); if (v >= 1) { e.adet = v; sonra(); } });
+    d.querySelector('button').addEventListener('click', () => { proje.ekProjeler = l.filter((x) => x !== e); hesapla(); });
+    kap.appendChild(d);
+  }
+}
+$('#ek-proje-dosya').addEventListener('change', async (ev) => {
+  const dosyalar = [...(ev.target.files || [])];
+  ev.target.value = '';
+  for (const f of dosyalar) {
+    try {
+      const v = JSON.parse(await f.text());
+      const veri = birlestir(v.proje || v);
+      veri.ekProjeler = [];                 // iç içe ekleme yok
+      (proje.ekProjeler ||= []).push({ id: `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, ad: veri.ad || f.name.replace(/\.json$/i, ''), adet: veri.adet || 1, veri });
+    } catch {
+      alert(`${f.name} okunamadı. Dolap programından kaydedilmiş bir .json seçin.`);
+    }
+  }
+  hesapla();
 });
 
 const seciliModul = () => proje.moduller.find((m) => m.id === durum.modulId) || null;
-const seciliParca = () => cozum?.parcalar.find((p) => p.no === durum.parcaNo) || null;
+const seciliParca = () => cozum?.parcalar.find((p) => p.no === durum.parcaNo) || uretim?.parcalar.find((p) => p.no === durum.parcaNo) || null;
 
 // ------------------------------------------------------------ modüller
 
@@ -765,7 +831,7 @@ const para = (v) => Math.round(v).toLocaleString('tr-TR') + ' ₺';
 const sayi = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
 
 function ozet() {
-  const m = maliyet(cozum, plan, proje);
+  const m = maliyet(uretim, plan, proje);
   const levhalar = Object.values(plan).map((x) => {
     const ad = x.anahtar !== x.malzeme ? `kapak (${renkBul(x.renk).ad})` : MALZEME_ADI[x.malzeme].toLowerCase();
     const a = x.levhalar.filter((l) => l.artik).length;
@@ -774,12 +840,13 @@ function ozet() {
   const chip = (a, b) => `<span class="chip">${a} <b>${b}</b></span>`;
   $('#ozet').innerHTML =
     chip('Modül', proje.moduller.length) +
-    chip('Parça', cozum.parcalar.length) +
+    chip('Parça', uretim.daireSayisi > 1 || uretim.isler.length > 1 ? `${uretim.parcalar.length} (daire başı ${cozum.parcalar.length})` : cozum.parcalar.length) +
+    (uretim.daireSayisi > 1 ? chip('Adet', `× ${uretim.daireSayisi}`) : '') +
     chip('Levha', levhalar || '—') +
     chip('Bant', `${m.bantM} m`) +
     chip('Malzeme', para(m.toplam));
 
-  const u = [...cozum.uyarilar];
+  const u = [...cozum.uyarilar, ...uretim.uyarilar];
   for (const x of Object.values(plan)) {
     for (const p of x.sigmayan) u.push(`${p.no} ${p.ad} (${p.kesimBoy}×${p.kesimEn}) levhaya sığmıyor.`);
   }
@@ -933,7 +1000,7 @@ for (const b of $$('[data-engel]')) {
 // ------------------------------------------------------------ kesim listesi
 
 function kesimTablosu() {
-  const satirlar = kesimListesi(cozum.parcalar, durum.liste);
+  const satirlar = kesimListesi(uretim.parcalar, durum.liste);
   const t = $('#kesim-tablo');
   let html = '<thead><tr><th>Parça</th><th>Adet</th><th>Boy</th><th>En</th><th>Kal.</th><th title="Bantlı kenar: boy / en">Bant</th></tr></thead><tbody>';
   let grup = null;
@@ -952,7 +1019,7 @@ function kesimTablosu() {
   }
   t.innerHTML = html + '</tbody>';
 
-  const cam = camListesi(cozum.parcalar, proje);
+  const cam = camListesi(uretim.parcalar, proje);
   $('#cam-kutu').hidden = !cam.length;
   $('#cam-tablo').innerHTML = '<thead><tr><th>Ne</th><th>Adet</th><th>Boy</th><th>En</th><th>m²</th></tr></thead><tbody>' +
     cam.map((s) => `<tr><td class="ad">${kac(s.tur)}<br><span class="malz">${s.nolar.join(' ')}</span></td><td>${s.adet}</td>` +
@@ -993,7 +1060,7 @@ function parcaSec(no, goster) {
 }
 
 $('#csv').addEventListener('click', () => {
-  indir(`${dosyaAdi()}_kesim_listesi.csv`, kesimCsv(kesimListesi(cozum.parcalar, durum.liste), proje), 'text/csv');
+  indir(`${dosyaAdi()}_kesim_listesi.csv`, kesimCsv(kesimListesi(uretim.parcalar, durum.liste), proje), 'text/csv');
 });
 
 // ------------------------------------------------------------ levha & DXF
@@ -1086,7 +1153,7 @@ $('#cizim-yazdir').addEventListener('click', () => {
   const duvarlar = proje.mekan.tip === 'L' ? ['A', 'B'] : ['A'];
   yazdir(duvarlar.map((d) => `<div style="break-after: page">${cepheSvg(cozum, proje, d)}</div>`).join(''));
 });
-$('#etiket-yazdir').addEventListener('click', () => yazdir(etiketlerHtml(cozum, proje), 'portrait'));
+$('#etiket-yazdir').addEventListener('click', () => yazdir(etiketlerHtml(uretim, proje), 'portrait'));
 
 /** Yalnız verilen içeriği yazdırır (sayfanın geri kalanı gizlenir). */
 function yazdir(html, yon = 'landscape') {
@@ -1102,11 +1169,11 @@ function yazdir(html, yon = 'landscape') {
 // ------------------------------------------------------------ hırdavat & maliyet
 
 function hirdavatTablosu() {
-  const h = hirdavatListesi(cozum, proje);
+  const h = hirdavatListesi(uretim, proje);
   $('#hirdavat-tablo').innerHTML = '<thead><tr><th>Hırdavat</th><th>Adet</th><th>Tutar</th></tr></thead><tbody>' +
     h.map((x) => `<tr><td>${kac(x.ad)}</td><td>${x.adet}</td><td>${para(x.tutar)}</td></tr>`).join('') +
     `</tbody><tfoot><tr><td>Toplam</td><td></td><td>${para(h.reduce((a, x) => a + x.tutar, 0))}</td></tr></tfoot>`;
-  const m = maliyet(cozum, plan, proje);
+  const m = maliyet(uretim, plan, proje);
   $('#maliyet-tablo').innerHTML = '<thead><tr><th>Malzeme</th><th>Miktar</th><th>Tutar</th></tr></thead><tbody>' +
     m.kalemler.map((k) => `<tr><td>${kac(k.ad)}</td><td>${k.miktar}</td><td>${para(k.tutar)}</td></tr>`).join('') +
     `</tbody><tfoot><tr><td>Toplam</td><td></td><td>${para(m.toplam)}</td></tr></tfoot>`;
@@ -1156,7 +1223,7 @@ function gorunumCiz() {
     if (!L) sel.value = 'A';
     $('#view-cizim').innerHTML = cepheSvg(cozum, proje, sel.value);
   } else if (durum.gorunum === 'parca') {
-    const p = seciliParca() || cozum.parcalar.find((q) => q.modulId === durum.modulId) || cozum.parcalar[0];
+    const p = seciliParca() || cozum.parcalar.find((q) => q.modulId === durum.modulId) || cozum.parcalar[0] || uretim.parcalar[0];
     if (p && !durum.parcaNo) durum.parcaNo = p.no;
     parcaCiz($('#view-parca'), p);
     parcaLejant(p);

@@ -393,8 +393,13 @@ function modulParcalari(m0, proje, hir, konum = {}) {
   let arkaliklar = [[0, H]];
   if (m.tip === 'alt') {
     yatay('Alt tabla', 'tabla', 0, 0, Dg, 'alt', true);
-    yatay('Ön kuşak', 'kusak', H - t, Dg - KUSAK, KUSAK, 'ust', true);
-    yatay('Arka kuşak', 'kusak', H - t, 0, KUSAK, 'ust', false);
+    if (m.ustTabla) {
+      // Üstü görünen dolap (TV ünitesi, ayakkabılık): kuşak yerine tam tabla.
+      yatay('Üst tabla', 'tabla', H - t, 0, Dg, 'ust', true);
+    } else {
+      yatay('Ön kuşak', 'kusak', H - t, Dg - KUSAK, KUSAK, 'ust', true);
+      yatay('Arka kuşak', 'kusak', H - t, 0, KUSAK, 'ust', false);
+    }
     if (altFirin) {
       // Ankastre fırın: tezgâh altında 600 mm niş, altında sabit panel.
       const rafY = H - t - 600 - t;
@@ -461,6 +466,8 @@ function modulParcalari(m0, proje, hir, konum = {}) {
     const bol = sY + t / 2;
     kapaklar(0, bol - g / 2, 'Alt kapak', 'ust', false, [tek]);
     kapaklar(bol + g / 2, H - g / 2, 'Üst kapak', 'alt', true, [tek]);
+    // Gardırop / vestiyer: sabit rafın 60 mm altında askı borusu.
+    if (m.aski) cihazlar.push({ tip: 'aski', x: t + 2, y: sY - 60, w: W - 2 * t - 4, h: 25, z: ta + Dg / 2, d: Dg });
   }
 
   // ---- arkalık (evye ve fırın altında yok; fırın kolonunda niş açık) ----
@@ -470,7 +477,7 @@ function modulParcalari(m0, proje, hir, konum = {}) {
       { x: 0, y: a, z: 0, sx: W, sy: yuvarla(b - a), sz: ta }));
   });
 
-  if (m.tip !== 'ust' && boyTur !== 'buzdolabi') baza();
+  if (m.tip !== 'ust' && boyTur !== 'buzdolabi' && !(m.asmaKot > 0)) baza();
 
   if (yKaydir) for (const p of parcalar) p.kutu.y += yKaydir;
   // Kolon kertmesi: kolonun içine giren parçalar oyulur, kısalır ya da bölünür.

@@ -306,6 +306,19 @@ tasarlar. Üst çubuktaki **Dolap tasarım →** bağlantısıyla (masaüstünde
   tuşla stoğa eklenir.
 - **Etiket ve teklif:** barkodlu (Code 39) parça etiketleri; işçilik, kâr ve
   KDV ile müşteri teklifi (önden görünüş ve modül listesiyle yazdırılır).
+- **Çok daire ve proje birleştirme:** "Adet" ile aynı projeden 25 daire gibi
+  işler tek kesim planında dizilir; kesim listesi, levha, hırdavat, maliyet,
+  etiket adetle çıkar. Başka projeler (.json) aynı kesim planına eklenir,
+  parça numaraları P2·M1-01 gibi ayrılır.
+- **Banyo, vestiyer, gardırop, TV:** kütüphanede ayrı sekmeler: lavabo ve
+  asma lavabo, ayna dolabı, ayakkabılık, askılı boy / portmanto, askılı ve
+  raflı gardırop, şifonyer, TV alt dolabı, asma TV dolabı, TV rafı. Duvara
+  asma kotu, üst tabla (kuşak yerine), tezgâhsız, askı borusu seçenekleri.
+- **Detaylı maliyet:** tutkal (g), %10 fireli montaj vidası, kapak lake /
+  membran fasonu (m²), dışarıda ebatlama / CNC (levha başı); modül başına
+  fiyat. Kesim listesi PDF, iç maliyet raporu PDF, modül fiyatlı ve 3B
+  görselli müşteri teklifi.
+- **Görsel al:** 3B görünümden 2400 × 1350 JPEG (müşteriye gönderilecek).
 - **Geri al / yinele:** Ctrl+Z, Ctrl+Y.
 - **Hırdavat ve maliyet:** minifix, menteşe, ray, kulp, ayak adetleri;
   levha ve bant fiyatından kaba maliyet.
@@ -751,6 +764,7 @@ dolap/                dolap tasarım programı
   js/gcode.js         levhadan G-code (post işlemciler, takım listesi)
   js/katalog.js       modül kütüphanesi ve boşluk doldurma
   js/kertme.js        kolon kertmesi: parça oyma / kısaltma / bölme, kontur
+  js/uretim.js        üretim işi: proje × adet + eklenen projeler
   js/renkler.js       renk kataloğu (Kastamonu Entegre dekorları + genel)
   js/govde.js         modül → parçalar: ölçü, bant, delik, 3B kutu
   js/yerlesim.js      dikdörtgen levha yerleşimi (MaxRects)

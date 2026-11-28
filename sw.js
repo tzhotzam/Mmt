@@ -80,6 +80,7 @@ const ASSETS = [
   './dolap/js/gcode.js',
   './dolap/js/katalog.js',
   './dolap/js/kertme.js',
+  './dolap/js/uretim.js',
 ];
 
 self.addEventListener('install', (e) => {

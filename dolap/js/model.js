@@ -114,6 +114,8 @@ export function varsayilanProje() {
   const ust = RENK_VARSAYILAN.ustKapak;
   return {
     ad: 'Mutfak',
+    adet: 1,                        // aynı projeden kaç daire / takım
+    ekProjeler: [],                 // aynı kesim planına eklenen başka projeler
     // Mekân: duvar ölçüleri ve engeller (kolon, pencere, kapı, tesisat).
     // L mutfakta köşe A duvarının solundadır; B duvarı köşeden başlar.
     mekan: {
@@ -142,7 +144,12 @@ export function varsayilanProje() {
     fiyat: {
       levha: 1650, kapakLevha: 2400, arkalikLevha: 650, bantMetre: 9, camM2: 650, aluminyumM2: 3200,
       // Hırdavat birim fiyatları (₺). Ray: çift fiyatı.
-      hirdavat: { minifix: 4, kavela: 0.5, vida: 1.5, mentese: 55, rafPimi: 1, kulp: 75, ayak: 15, aski: 40, tepsi: 450, ray: 260 },
+      hirdavat: { minifix: 4, kavela: 0.5, vida: 1.5, mentese: 55, rafPimi: 1, kulp: 75, ayak: 15, aski: 40, tepsi: 450, ray: 260, boru: 120, boruTutucu: 15 },
+      // Sarf ve fason
+      tutkalKg: 180, tutkalGrBantM: 5, tutkalGrKavela: 2,   // bant tutkalı g/m, kavela tutkalı g/adet
+      montajVidasi: 0.4,                                    // ₺/adet; %10 fire eklenir
+      kapakIslem: 'yok', lakeM2: 1400, membranM2: 950,      // kapak fasonu (tek yüz m²)
+      fasonLevha: 0,                                        // dışarıda ebatlama / CNC (₺/levha)
     },
     // Müşteri teklifi: işçilik modül başına, montaj götürü, kâr ve KDV yüzde.
     teklif: { musteri: '', iscilikModul: 1200, montaj: 3000, karOrani: 25, kdv: 20, gecerlilik: 15 },
@@ -179,6 +186,10 @@ export function modul(tip, ozel = {}) {
     ustTur: 'normal',              // üst: normal | davlumbaz
     bolme: 0,                      // ara dikme sayısı (0-3)
     bolumler: [],                  // bölüm içerikleri: raf | cekmece
+    asmaKot: 0,                    // alt: duvara asma, yerden alt kotu (0 = ayaklı)
+    tezgahYok: false,              // alt: tezgâh gelmez (banyo, vestiyer, TV)
+    ustTabla: false,               // alt: kuşak yerine tam üst tabla (üstü görünen dolap)
+    aski: false,                   // boy: sabit rafın altında askı borusu (gardırop)
     cekmeceSayisi: 3,
   };
   const tipler = {

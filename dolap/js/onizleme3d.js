@@ -3,6 +3,7 @@
 
 import { renkBul } from './renkler.js';
 import { makineMi, dolguMu } from './model.js';
+import { tezgahVar } from './mekan.js';
 import { izgara } from './kertme.js';
 
 let THREE = null, OrbitControls = null;
@@ -21,7 +22,7 @@ async function yukle() {
 export async function olustur3d(kap, { secince } = {}) {
   if (!(await yukle())) {
     kap.innerHTML = '<p class="bos">3B önizleme açılamadı (WebGL ya da three.js yok). Kesim listesi ve DXF çalışır.</p>';
-    return { guncelle() {}, ac() {}, ayar() {}, odakla() {} };
+    return { guncelle() {}, ac() {}, ayar() {}, odakla() {}, goruntu() { return null; } };
   }
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -334,6 +335,11 @@ export async function olustur3d(kap, { secince } = {}) {
       const kol2 = kol.clone();
       kol2.position.y = c.y + c.h * 0.45;
       g.add(b, cizgi, kol, kol2);
+    } else if (c.tip === 'aski') {
+      const boru = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 12.5, c.w, 20), inox);
+      boru.rotation.z = Math.PI / 2;
+      boru.position.set(c.x + c.w / 2, c.y, c.z);
+      g.add(boru);
     } else if (c.tip === 'davlumbaz') {
       const gd = 500, gh = 70;
       const sap = kutu(Math.min(260, c.w * 0.45), Math.max(100, c.h - gh), 240, inox);
@@ -428,7 +434,7 @@ export async function olustur3d(kap, { secince } = {}) {
 
       if (makineMi(m)) mg.add(makine(m, proje));
 
-      if (m.tip !== 'ust' && !makineMi(m) && !dolguMu(m) && proje.ayakYukseklik > 0) {
+      if (m.tip !== 'ust' && !makineMi(m) && !dolguMu(m) && !(m.asmaKot > 0) && proje.ayakYukseklik > 0) {
         const a = proje.ayakYukseklik;
         const xs = m.w > 600 ? [60, m.w / 2, m.w - 60] : [60, m.w - 60];
         for (const x of xs) {
@@ -439,7 +445,7 @@ export async function olustur3d(kap, { secince } = {}) {
           }
         }
       }
-      if (m.tip === 'alt' && proje.tezgah) {
+      if (tezgahVar(m, proje)) {
         // Tezgâh da kolonun etrafından oyulur; önüne geçen dolapta kısalır.
         const td = m.d - (konum.dAzalt || 0) + 20;
         const oyuk = (konum.kertikler || [])
@@ -539,5 +545,26 @@ export async function olustur3d(kap, { secince } = {}) {
       }
     },
     odakla() { sonOdak(); },
+    /**
+     * Müşteriye gösterilecek resim: seçim çerçevesi gizlenir, sahne verilen
+     * çözünürlükte bir kez çizilir. Aynı karede okunduğu için tuval
+     * silinmeden (preserveDrawingBuffer olmadan) JPEG alınabilir.
+     */
+    goruntu(w = 2400, h = 1350) {
+      const secili = sonSecili;
+      if (secili && sonCozum) guncelle(sonCozum, sonProje, null);
+      const oran = renderer.getPixelRatio();
+      renderer.setPixelRatio(1);
+      renderer.setSize(w, h, false);
+      kamera.aspect = w / h;
+      kamera.updateProjectionMatrix();
+      kontrol.update();
+      renderer.render(sahne, kamera);
+      const url = renderer.domElement.toDataURL('image/jpeg', 0.92);
+      renderer.setPixelRatio(oran);
+      boyut();
+      if (secili && sonCozum) guncelle(sonCozum, sonProje, secili);
+      return url;
+    },
   };
 }

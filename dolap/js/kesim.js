@@ -19,7 +19,7 @@ export function kesimListesi(parcalar, mod = 'modul') {
     if (!LEVHALIK.has(p.malzeme)) continue;     // cam ve alüminyum kapak ayrı listede
     const b = p.bant;
     const anahtar = [
-      mod === 'modul' ? p.modulNo : '', p.malzeme, p.renk, p.kalinlik, p.kesimBoy, p.kesimEn,
+      mod === 'modul' ? `${p.projeOnEk || ''}${p.modulNo}` : '', p.malzeme, p.renk, p.kalinlik, p.kesimBoy, p.kesimEn,
       +b.y0 + +b.y1, +b.x0 + +b.x1, mod === 'modul' ? p.grup : '', p.pencere ? 'cam' : '', p.kontur ? JSON.stringify(p.kontur) : '',
     ].join('|');
     let s = satirlar.get(anahtar);
@@ -27,6 +27,8 @@ export function kesimListesi(parcalar, mod = 'modul') {
       s = {
         modulNo: mod === 'modul' ? p.modulNo : null,
         modulAd: mod === 'modul' ? p.modulAd : null,
+        modulEtiket: mod === 'modul' ? `${p.projeOnEk || ''}M${p.modulNo}` : '',
+        projeAd: p.projeOnEk ? p.projeAd : '',
         adlar: [], nolar: [], adet: 0,
         malzeme: p.malzeme, renk: p.renk, kalinlik: p.kalinlik,
         boy: p.kesimBoy, en: p.kesimEn, netBoy: p.boy, netEn: p.en,
@@ -69,7 +71,7 @@ export function kesimCsv(satirlar, proje) {
     'Boy bant', 'En bant', 'Net boy', 'Net en', 'Delikli', 'Not', 'Parça no'];
   const satir = satirlar.map((s, i) => [
     i + 1,
-    s.modulNo ? `M${s.modulNo} ${s.modulAd}` : '',
+    s.modulNo ? `${s.modulEtiket} ${s.modulAd}` : '',
     s.ad, s.adet, sayi(s.boy), sayi(s.en), sayi(s.kalinlik),
     proje.malzeme[s.malzeme].ad, s.renk ? renkAdi(s.renk) : '',
     s.boyBant, s.enBant, sayi(s.netBoy), sayi(s.netEn),
@@ -87,6 +89,24 @@ export function kesimCsv(satirlar, proje) {
  * Malzemeye göre levha planı. Damar açıksa gövde ve kapak parçaları
  * dönmez (boy, levhanın uzun kenarı boyunca kalır).
  */
+// Yerleşim pahalı (25 daire = binlerce parça): aynı girdiye aynı sonuç
+// döner, ölçü değişmeyen düzenlemelerde (renk adı, fiyat…) yeniden hesaplanmaz.
+const ONBELLEK = new Map();
+function onbellekliYerlestir(ogeler, levha, stok) {
+  const anahtar = JSON.stringify([ogeler, levha.w, levha.h, levha.kenarPay, levha.aralik, levha.yontem, levha.testere, stok]);
+  if (ONBELLEK.has(anahtar)) return kopyala(ONBELLEK.get(anahtar));
+  const r = yerlestirLevha(ogeler, levha, stok);
+  ONBELLEK.set(anahtar, r);
+  if (ONBELLEK.size > 40) ONBELLEK.delete(ONBELLEK.keys().next().value);
+  return kopyala(r);
+}
+function kopyala(r) {
+  return {
+    sigmayan: r.sigmayan,
+    levhalar: r.levhalar.map((lv) => ({ ...lv, yerlesim: lv.yerlesim.map((y) => ({ ...y })) })),
+  };
+}
+
 /** Artık stoğunda eşleşme anahtarı: aynı malzeme, renk ve kalınlık. */
 export function stokAnahtari(malzeme, renk, kalinlik) {
   return `${malzeme}|${renk || ''}|${kalinlik}`;
@@ -118,13 +138,13 @@ export function levhaPlani(parcalar, proje, artiklar = []) {
     const donebilir = !(proje.levha.damar && malzeme !== 'arkalik');
     const kalinlik = proje.malzeme[malzeme].kalinlik;
     const sa = stokAnahtari(malzeme, renk, kalinlik);
-    const r = yerlestirLevha(
-      liste.map((p) => ({ id: p.no, w: p.kesimBoy, h: p.kesimEn, donebilir })),
-      proje.levha,
-      artiklar.filter((a) => a.anahtar === sa),
-    );
-    const bul = new Map(liste.map((p) => [p.no, p]));
+    const kimlik = (p) => p.uid ?? p.no;
+    const ogeler = liste.map((p) => ({ id: kimlik(p), w: p.kesimBoy, h: p.kesimEn, donebilir }));
+    const stok = artiklar.filter((a) => a.anahtar === sa);
+    const r = onbellekliYerlestir(ogeler, proje.levha, stok);
+    const bul = new Map(liste.map((p) => [kimlik(p), p]));
     for (const lv of r.levhalar) for (const y of lv.yerlesim) y.parca = bul.get(y.id);
+    for (const lv of r.levhalar) delete lv.gcode;      // önbellekten gelen levhada eski G-code kalmasın
     sonuc[anahtar] = {
       anahtar,
       malzeme,
@@ -155,9 +175,13 @@ export function hirdavatListesi(cozum, proje, hir = HIRDAVAT) {
     }
     if (p.grup === 'raf') say.rafPimi += 4;
   }
-  for (const { m, parcalar } of cozum.moduller) {
-    if (m.tip === 'ust') say.aski += 2;
+  for (const { m, parcalar, cihazlar } of cozum.moduller) {
+    if (m.tip === 'ust' || (m.tip === 'alt' && m.asmaKot > 0)) say.aski += 2;
     else if (!makineMi(m) && !dolguMu(m)) say.ayak += m.w > 600 ? 6 : 4;
+    for (const c of (cihazlar || []).filter((x) => x.tip === 'aski')) {
+      say.boruMm = (say.boruMm || 0) + c.w;
+      say.boruTutucu = (say.boruTutucu || 0) + 2;
+    }
     if (evyeMi(m)) say.tepsi = (say.tepsi || 0) + 1;
     const taban = parcalar.filter((p) => p.grup === 'cekmeceTaban').length;
     if (taban) {
@@ -173,8 +197,10 @@ export function hirdavatListesi(cozum, proje, hir = HIRDAVAT) {
     ['Raf pimi', say.rafPimi, 'rafPimi'],
     ['Kulp' + (proje.kulpAraligi ? ` (${proje.kulpAraligi} mm)` : ''), Math.round(say.kulp), 'kulp'],
     ['Dolap ayağı', say.ayak, 'ayak'],
-    ['Üst dolap askı takımı', say.aski, 'aski'],
+    ['Askı takımı (duvara asma)', say.aski, 'aski'],
     ['Evye altı alüminyum tepsi', say.tepsi || 0, 'tepsi'],
+    ['Askı borusu (m)', Math.ceil((say.boruMm || 0) / 100) / 10, 'boru'],
+    ['Askı borusu tutucu', say.boruTutucu || 0, 'boruTutucu'],
   ];
   for (const [L, n] of [...raylar].sort((a, b) => b[0] - a[0])) liste.push([`Çekmece rayı ${L} mm (çift)`, n, 'ray']);
   const bf = proje.fiyat?.hirdavat || {};
@@ -217,9 +243,79 @@ export function maliyet(cozum, plan, proje) {
   kalemler.push({ ad: `PVC bant ${proje.bant.kalinlik} mm`, miktar: `${bantM} m`, tutar: bantM * f.bantMetre });
   for (const [malz, ad, fiyat] of [['cam', 'Cam', f.camM2 || 0], ['aluminyum', 'Alüminyum cam kapak', f.aluminyumM2 || 0]]) {
     const m2 = camListesi(cozum.parcalar, proje).filter((s) => s.malzeme === malz).reduce((a, s) => a + s.m2, 0);
-    if (m2 > 0) kalemler.push({ ad, miktar: `${String(Math.round(m2 * 100) / 100).replace('.', ',')} m²`, tutar: Math.round(m2 * fiyat) });
+    if (m2 > 0) kalemler.push({ ad, miktar: `${sayiYaz(m2)} m²`, tutar: Math.round(m2 * fiyat) });
+  }
+  // Sarf: bant ve kavela tutkalı (gram), montaj vidası (%10 fireli).
+  const s = sarfHesapla(cozum, proje);
+  if (s.tutkalGr > 0) kalemler.push({ ad: 'Tutkal', miktar: `${Math.round(s.tutkalGr)} g`, tutar: Math.round((s.tutkalGr / 1000) * (f.tutkalKg || 0)) });
+  if (s.vida > 0) kalemler.push({ ad: 'Montaj vidası (%10 fireli)', miktar: `${s.vida} adet`, tutar: Math.round(s.vida * (f.montajVidasi || 0)) });
+  // Fason: kapak lake / membran (tek yüz m²), dışarıda ebatlama / CNC.
+  if (f.kapakIslem === 'lake' || f.kapakIslem === 'membran') {
+    const m2 = cozum.parcalar.filter((p) => p.malzeme === 'kapak').reduce((a, p) => a + (p.boy * p.en) / 1e6, 0);
+    const bf = f.kapakIslem === 'lake' ? f.lakeM2 : f.membranM2;
+    kalemler.push({ ad: `Kapak ${f.kapakIslem === 'lake' ? 'lake boya' : 'membran'} (fason)`, miktar: `${sayiYaz(m2)} m²`, tutar: Math.round(m2 * (bf || 0)) });
+  }
+  if (f.fasonLevha > 0) {
+    const n = Object.values(plan).reduce((a, x) => a + x.levhalar.length, 0);
+    kalemler.push({ ad: 'Ebatlama / CNC fason', miktar: `${n} levha`, tutar: n * f.fasonLevha });
   }
   return { bantM, kalemler, toplam: kalemler.reduce((a, k) => a + k.tutar, 0) };
+}
+
+function sayiYaz(v) {
+  return String(Math.round(v * 100) / 100).replace('.', ',');
+}
+
+/** Tutkal (g) ve montaj vidası (adet, %10 fireli). */
+export function sarfHesapla(cozum, proje) {
+  const f = proje.fiyat || {};
+  const bantM = cozum.parcalar.reduce((a, p) => a + bantUzunlugu(p), 0) / 1000;
+  const h = Object.fromEntries(hirdavatListesi(cozum, proje).map((x) => [x.anahtar, x.adet]));
+  const tutkalGr = bantM * (f.tutkalGrBantM ?? 5) + (h.kavela || 0) * (f.tutkalGrKavela ?? 2);
+  // Menteşe 4 (çanak 2 + taban 2), ray çifti 8, askı takımı 4, boru tutucu 2.
+  const ham = (h.mentese || 0) * 4 + (h.ray || 0) * 8 + (h.aski || 0) * 4 + (h.boruTutucu || 0) * 2;
+  return { tutkalGr, vida: Math.ceil(ham * 1.1) };
+}
+
+/**
+ * Modül başına fiyat (proje analizi): levha bedeli parçaların alanına,
+ * bant metresine, hırdavat ve cam modülün kendisine göre paylaştırılır;
+ * toplam teklif bu paylara göre bölünür, yani modül fiyatlarının toplamı
+ * montaj hariç teklif toplamına eşittir.
+ */
+export function modulFiyatlari(cozum, plan, proje, hesap) {
+  const f = proje.fiyat || {};
+  const fiyatlar = { govde: f.levha, kapak: f.kapakLevha, arkalik: f.arkalikLevha };
+  // Levha grubunun m² başı gerçek maliyeti (fire dahil).
+  const m2Fiyat = new Map();
+  for (const x of Object.values(plan)) {
+    const levhaBedeli = x.levhalar.filter((l) => !l.artik).length * (fiyatlar[x.malzeme] || 0);
+    const alan = x.levhalar.reduce((a, l) => a + l.yerlesim.reduce((b, y) => b + y.w * y.h, 0), 0) / 1e6;
+    m2Fiyat.set(`${x.malzeme}|${x.renk}`, alan > 0 ? levhaBedeli / alan : 0);
+  }
+  const t = proje.teklif || {};
+  const dogrudan = cozum.moduller.map((x) => {
+    let malz = 0, bant = 0;
+    for (const p of x.parcalar) {
+      const anahtar = p.malzeme === 'govde' ? `govde|${proje.malzeme.govde.renk}` : p.malzeme === 'kapak' ? `kapak|${p.renk}` : `${p.malzeme}|`;
+      malz += ((p.kesimBoy * p.kesimEn) / 1e6) * (m2Fiyat.get(anahtar) || 0);
+      bant += (bantUzunlugu(p) / 1000) * 1.1 * (f.bantMetre || 0);
+    }
+    const tek = { parcalar: x.parcalar, moduller: [x] };
+    const hird = hirdavatListesi(tek, proje).reduce((a, h) => a + h.tutar, 0);
+    const cam = camListesi(x.parcalar, proje).reduce((a, s) => a + s.m2 * (s.malzeme === 'cam' ? f.camM2 || 0 : f.aluminyumM2 || 0), 0);
+    const isc = x.parcalar.length && !(makineMi(x.m) && x.m.altTur !== 'bulasik') ? t.iscilikModul || 0 : 0;
+    return malz + bant + hird + cam + isc;
+  });
+  const toplamDogrudan = dogrudan.reduce((a, v) => a + v, 0) || 1;
+  // Montaj modüllere dağıtılmaz; kâr ve KDV ile ayrı satır.
+  const kat = (1 + (t.karOrani || 0) / 100) * (1 + (t.kdv || 0) / 100);
+  const montaj = (t.montaj || 0) * (cozum.daireSayisi || 1) * kat;
+  const dagitilacak = hesap.toplam - montaj;
+  return {
+    moduller: cozum.moduller.map((x, i) => ({ no: x.no, ad: x.m.ad, projeOnEk: x.projeOnEk || '', daire: x.daire || 0, fiyat: Math.round((dogrudan[i] / toplamDogrudan) * dagitilacak) })),
+    montaj: Math.round(montaj),
+  };
 }
 
 /**
@@ -231,7 +327,8 @@ export function teklifHesapla(cozum, plan, proje) {
   const malz = maliyet(cozum, plan, proje).toplam;
   const hird = hirdavatListesi(cozum, proje).reduce((a, h) => a + h.tutar, 0);
   const modulSay = cozum.moduller.filter(({ m, parcalar }) => parcalar.length && !(makineMi(m) && m.altTur !== 'bulasik')).length;
-  const iscilik = modulSay * (t.iscilikModul || 0) + (t.montaj || 0);
+  // Montaj daire başınadır.
+  const iscilik = modulSay * (t.iscilikModul || 0) + (t.montaj || 0) * (cozum.daireSayisi || 1);
   const maliyetToplam = malz + hird + iscilik;
   const kar = Math.round(maliyetToplam * (t.karOrani || 0) / 100);
   const ara = maliyetToplam + kar;

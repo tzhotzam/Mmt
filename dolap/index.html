@@ -52,6 +52,7 @@
       </label>
       <label class="check"><input type="checkbox" id="kapak-goster" checked> Kapaklar</label>
       <button type="button" id="odakla" class="ghost kucuk">Ortala</button>
+      <button type="button" id="gorsel-al" class="kucuk">Görsel al</button>
     </div>
     <div id="ctl-levha" class="sahne-alt" hidden>
       <select id="levha-malzeme" aria-label="Malzeme"></select>
@@ -119,6 +120,10 @@
             <button type="button" class="seg active" data-katalog="Alt">Alt</button>
             <button type="button" class="seg" data-katalog="Üst">Üst</button>
             <button type="button" class="seg" data-katalog="Boy">Boy</button>
+            <button type="button" class="seg" data-katalog="Banyo">Banyo</button>
+            <button type="button" class="seg" data-katalog="Vestiyer">Vestiyer</button>
+            <button type="button" class="seg" data-katalog="Gardırop">Gardırop</button>
+            <button type="button" class="seg" data-katalog="TV">TV</button>
             <button type="button" class="seg" data-katalog="benim">Benim</button>
           </div>
         </div>
@@ -175,6 +180,11 @@
           </label>
           <label data-goster="davlumbaz">Kısa dolap yüksekliği (mm) <input type="number" data-m="kisaH" min="0" max="700" step="10">
             <small>0 = dolap yok, yalnız davlumbaz</small></label>
+          <label data-goster="alt">Duvara asma (mm) <input type="number" data-m="asmaKot" min="0" max="1500" step="10">
+            <small>yerden alt kot; 0 = ayaklı</small></label>
+          <label class="check" data-goster="alt"><input type="checkbox" data-m="ustTabla"> Üstü kapalı (üst tabla)</label>
+          <label class="check" data-goster="alt"><input type="checkbox" data-m="tezgahYok"> Tezgâh yok</label>
+          <label class="check" data-goster="boyNormal"><input type="checkbox" data-m="aski"> Askı borusu (gardırop)</label>
           <label data-goster="boyFirin">Fırın alt kotu (mm) <input type="number" data-m="firinAlt" min="200" max="1400" step="10">
             <small>gövde altından</small></label>
           <label class="check" data-goster="boyFirin"><input type="checkbox" data-m="mikrodalga"> Mikrodalga nişi</label>
@@ -342,6 +352,7 @@
         Bant sütunları: kaç uzun kenar (boy) / kaç kısa kenar (en) bantlanacak.</p>
       <div class="actions">
         <button type="button" id="csv" class="primary">Kesim listesi (Excel CSV)</button>
+        <button type="button" id="kesim-yazdir">Kesim listesi (PDF)</button>
         <button type="button" id="etiket-yazdir">Parça etiketleri (yazdır)</button>
       </div>
       <div id="cam-kutu" hidden>
@@ -425,6 +436,20 @@
           <label>Bant (₺/m) <input type="number" data-yol="fiyat.bantMetre" min="0" step="0.5"></label>
           <label>Cam (₺/m²) <input type="number" data-yol="fiyat.camM2" min="0" step="10"></label>
           <label>Alüminyum cam kapak (₺/m²) <input type="number" data-yol="fiyat.aluminyumM2" min="0" step="10"></label>
+          <label>Tutkal (₺/kg) <input type="number" data-yol="fiyat.tutkalKg" min="0" step="5"></label>
+          <label>Bant tutkalı (g/m) <input type="number" data-yol="fiyat.tutkalGrBantM" min="0" step="0.5"></label>
+          <label>Montaj vidası (₺/adet) <input type="number" data-yol="fiyat.montajVidasi" min="0" step="0.05"></label>
+          <label>Kapak işlemi (fason)
+            <select data-yol="fiyat.kapakIslem">
+              <option value="yok">Yok (MDF-lam / hazır)</option>
+              <option value="lake">Lake boya</option>
+              <option value="membran">Membran</option>
+            </select>
+          </label>
+          <label>Lake (₺/m²) <input type="number" data-yol="fiyat.lakeM2" min="0" step="10"></label>
+          <label>Membran (₺/m²) <input type="number" data-yol="fiyat.membranM2" min="0" step="10"></label>
+          <label>Ebatlama / CNC fason (₺/levha) <input type="number" data-yol="fiyat.fasonLevha" min="0" step="10">
+            <small>0 = kendi atölyende</small></label>
         </div>
       </details>
     </section>
@@ -441,6 +466,12 @@
         <label>Geçerlilik (gün) <input type="number" data-yol="teklif.gecerlilik" min="1" max="90" step="1"></label>
       </div>
       <div class="table-wrap"><table id="teklif-tablo"></table></div>
+      <details>
+        <summary>Modül başına fiyat</summary>
+        <div class="table-wrap"><table id="modul-fiyat-tablo"></table></div>
+        <p class="hint">Levha bedeli parçaların alanına, bant, hırdavat ve cam modülün kendisine göre paylaştırılır;
+          kâr ve KDV dahildir. Modül fiyatlarının toplamı + montaj = teklif.</p>
+      </details>
       <details class="gelismis">
         <summary>Hırdavat birim fiyatları <small>(₺)</small></summary>
         <div class="grid">
@@ -456,7 +487,12 @@
           <label>Çekmece rayı (çift) <input type="number" data-yol="fiyat.hirdavat.ray" min="0" step="5"></label>
         </div>
       </details>
-      <div class="actions"><button type="button" id="teklif-yazdir" class="primary">Müşteri teklifini yazdır / PDF</button></div>
+      <label class="check"><input type="checkbox" id="teklif-gorsel" checked> Teklife 3B görsel ekle</label>
+      <label class="check"><input type="checkbox" id="teklif-modul-fiyat" checked> Modül fiyatlarını göster</label>
+      <div class="actions">
+        <button type="button" id="teklif-yazdir" class="primary">Müşteri teklifi (yazdır / PDF)</button>
+        <button type="button" id="maliyet-yazdir">Maliyet raporu (PDF)</button>
+      </div>
     </section>
 
     <!-- ---------------- PROJE ---------------- -->
@@ -464,11 +500,18 @@
       <h2>8 · Proje</h2>
       <div class="grid">
         <label>Proje adı <input type="text" data-yol="ad"></label>
+        <label class="onemli">Adet (daire / takım) <input type="number" data-yol="adet" min="1" max="500" step="1">
+          <small>kesim listesi, levha, hırdavat, maliyet bu adetle</small></label>
       </div>
       <div class="actions proje-dugmeler">
         <button type="button" id="kaydet">Projeyi kaydet</button>
         <label class="upload small ghost"><input type="file" id="ac-dosya" accept=".json,application/json"><span>Proje aç</span></label>
         <button type="button" id="sifirla" class="ghost">Örnek mutfağa dön</button>
+      </div>
+      <h3 class="alt-baslik">Aynı kesim planına başka proje ekle</h3>
+      <div id="ek-projeler" class="artik-listesi"></div>
+      <div class="actions">
+        <label class="upload small ghost"><input type="file" id="ek-proje-dosya" accept=".json,application/json" multiple><span>Proje ekle (.json)</span></label>
       </div>
       <p class="hint">Proje bu cihazda kendiliğinden saklanır. Başka bilgisayara taşımak için kaydedin.</p>
     </section>

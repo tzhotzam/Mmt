@@ -233,3 +233,19 @@ body.baski-etiket-sayfa { }
 .warnings li { margin: 3px 0; }
 .warnings .duzelt { margin-left: 8px; padding: 3px 9px; font-size: 11.5px; border-color: rgba(255, 201, 210, 0.5); color: #ffc9d2; background: transparent; }
 .engel .kolon-mod { grid-column: span 2; }
+@media print {
+  .tk-gorsel { width: 100%; max-height: 110mm; object-fit: cover; border-radius: 2mm; margin-bottom: 3mm; }
+  .tk-sag { text-align: right !important; white-space: nowrap; }
+  .kl { font: 9pt/1.35 Helvetica, Arial, sans-serif; color: #000; }
+  .kl h1 { font-size: 15pt; margin: 0 0 1mm; }
+  .kl h2 { font-size: 11pt; margin: 5mm 0 1mm; }
+  .kl p { margin: 0 0 3mm; color: #444; }
+  .kl table { width: 100%; border-collapse: collapse; }
+  .kl th, .kl td { border-bottom: 0.2mm solid #bbb; padding: 1mm 1.5mm; text-align: left; color: #000; white-space: normal; font-size: 8.5pt; }
+  .kl th { border-bottom: 0.4mm solid #000; }
+  .kl tr.kl-grup td { font-weight: 700; background: #eee; }
+  .kl tr { break-inside: avoid; }
+}
+.ek-dugme { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.ek-dugme input { width: 70px; padding: 5px 6px; font-size: 14px; }
+.ek-satir { grid-template-columns: 1fr auto; }

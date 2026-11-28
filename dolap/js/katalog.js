@@ -30,6 +30,37 @@ export const KATALOG = [
     ],
   },
   {
+    grup: 'Banyo', ogeler: [
+      { ad: 'Lavabo dolabı', tip: 'alt', sade: true, ozel: { altTur: 'evye', h: 550, d: 460, tezgahYok: true, rafSayisi: 0 }, w: [600, 800, 1000] },
+      { ad: 'Asma lavabo', tip: 'alt', sade: true, ozel: { altTur: 'evye', h: 500, d: 460, asmaKot: 350, tezgahYok: true, rafSayisi: 0 }, w: [600, 800] },
+      { ad: 'Ayna dolabı', tip: 'ust', sade: true, ozel: { h: 700, d: 150, rafSayisi: 2 }, w: [500, 600, 800] },
+      { ad: 'Banyo boy', tip: 'boy', sade: true, ozel: { h: 1700, d: 350, sabitRaf: 900, rafSayisi: 2, ustRafSayisi: 2 }, w: [300, 400] },
+    ],
+  },
+  {
+    grup: 'Vestiyer', ogeler: [
+      { ad: 'Ayakkabılık', tip: 'alt', sade: true, ozel: { h: 1000, d: 350, rafSayisi: 3, ustTabla: true, tezgahYok: true }, w: [600, 800, 1000] },
+      { ad: 'Askılı boy', tip: 'boy', sade: true, ozel: { h: 2000, d: 400, aski: true, sabitRaf: 1650, rafSayisi: 0, ustRafSayisi: 0 }, w: [500, 600, 800] },
+      { ad: 'Portmanto (açık)', tip: 'boy', sade: true, ozel: { h: 1900, d: 400, kapak: 'yok', aski: true, sabitRaf: 1600, rafSayisi: 0, ustRafSayisi: 0 }, w: [600, 800] },
+    ],
+  },
+  {
+    grup: 'Gardırop', ogeler: [
+      { ad: 'Askılı', tip: 'boy', sade: true, ozel: { h: 2200, d: 600, aski: true, sabitRaf: 1850, rafSayisi: 0, ustRafSayisi: 0 }, w: [500, 600, 800, 1000] },
+      { ad: 'Raflı', tip: 'boy', sade: true, ozel: { h: 2200, d: 600, sabitRaf: 1850, rafSayisi: 4, ustRafSayisi: 0 }, w: [450, 500, 600] },
+      { ad: 'Şifonyer', tip: 'alt', sade: true, ozel: { h: 900, d: 450, kapak: 'cekmece', cekmeceSayisi: 4, ustTabla: true, tezgahYok: true }, w: [600, 800, 1000] },
+    ],
+  },
+  {
+    grup: 'TV', ogeler: [
+      { ad: 'TV alt dolabı', tip: 'alt', sade: true, ozel: { h: 450, d: 400, ustTabla: true, tezgahYok: true, rafSayisi: 0 }, w: [1200, 1400, 1600] },
+      { ad: 'TV açık raf', tip: 'alt', sade: true, ozel: { h: 450, d: 400, ustTabla: true, tezgahYok: true, kapak: 'yok', rafSayisi: 1 }, w: [600, 800, 1000] },
+      { ad: 'Asma TV dolabı', tip: 'alt', sade: true, ozel: { h: 350, d: 350, asmaKot: 300, ustTabla: true, tezgahYok: true, rafSayisi: 0 }, w: [1200, 1400, 1600] },
+      { ad: 'TV duvar rafı', tip: 'ust', sade: true, ozel: { h: 300, d: 250, kapak: 'yok', rafSayisi: 0 }, w: [800, 1000, 1200] },
+      { ad: 'TV yan boy', tip: 'boy', sade: true, ozel: { h: 1800, d: 400, sabitRaf: 900, rafSayisi: 2, ustRafSayisi: 2, cam: 'cerceve' }, w: [400, 450] },
+    ],
+  },
+  {
     grup: 'Boy', ogeler: [
       { ad: 'Kiler', tip: 'boy', ozel: {}, w: [400, 450, 500, 600] },
       { ad: 'Fırın kolonu', tip: 'boy', ozel: BOY_TURLERI.firin.ozel, w: [600] },
@@ -40,9 +71,13 @@ export const KATALOG = [
 
 /** Kütüphane öğesinden modül özellikleri: ad "Kapaklı alt 60" gibi. */
 export function katalogOzel(oge, w) {
-  const tipAd = { alt: 'alt', ust: 'üst', boy: '' }[oge.tip];
+  const tipAd = oge.sade ? '' : { alt: 'alt', ust: 'üst', boy: '' }[oge.tip];
   const ad = `${oge.ad}${tipAd && !['Evye', 'Fırın + ocak', 'Bulaşık mak.', 'Çamaşır mak.', 'Davlumbaz'].includes(oge.ad) ? ' ' + tipAd : ''} ${w / 10}`;
-  return { ...oge.ozel, ad: ad.replace(/\s+/g, ' ').trim(), w };
+  const o = { ...oge.ozel, ad: ad.replace(/\s+/g, ' ').trim(), w };
+  // 90 cm üstü raflı dolapta raf sehim yapar: ortaya bir ara dikme.
+  const rafli = (o.rafSayisi ?? 1) > 0 && o.kapak !== 'cekmece' && !o.kose && !o.altTur && !o.ustTur && !o.bolme;
+  if (w > 900 && oge.tip !== 'boy' && rafli) o.bolme = 1;
+  return o;
 }
 
 export const STANDART = { alt: [1200, 1000, 900, 800, 600, 500, 450, 400, 300], ust: [1200, 1000, 900, 800, 600, 500, 450, 400, 300] };

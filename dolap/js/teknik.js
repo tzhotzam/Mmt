@@ -2,7 +2,7 @@
 // Çizim beyaz kâğıt üstüne siyah çizgidir: ekranda da yazıcıda da aynı görünür.
 // Bu dosya tarayıcıya bağlı değildir; SVG ve HTML metin döner.
 
-import { siralar } from './mekan.js';
+import { siralar, tezgahVar } from './mekan.js';
 import { makineMi } from './model.js';
 import { renkAdi } from './renkler.js';
 import { MALZEME_ADI } from './kesim.js';
@@ -109,7 +109,7 @@ export function cepheSvg(cozum, proje, duvar = 'A') {
         yaz(`<line x1="${X(px + k.sx / 2 - 64)}" y1="${Y(py + k.sy / 2)}" x2="${X(px + k.sx / 2 + 64)}" y2="${Y(py + k.sy / 2)}" stroke="#000" stroke-width="5"/>`);
       }
     }
-    if (m.tip === 'alt' && proje.tezgah) {
+    if (tezgahVar(m, proje)) {
       yaz(`<rect x="${X(x0)}" y="${Y(y0 + m.h + 38)}" width="${m.w}" height="38" fill="#ddd" stroke="#000" stroke-width="3"/>`);
     }
     // Modül numarası
@@ -242,7 +242,7 @@ export function etiketlerHtml(cozum, proje) {
       <div class="et-ust"><b>${esc(p.no)}</b><span>${esc(MALZEME_ADI[p.malzeme])} ${p.kalinlik} mm</span></div>
       <div class="et-ad">${esc(p.ad)}</div>
       <div class="et-olcu">${sayi(p.kesimBoy)} × ${sayi(p.kesimEn)}</div>
-      <div class="et-alt">M${p.modulNo} ${esc(p.modulAd)} · ${esc(bantYaz(p))}${p.delikler.length ? ` · delik: ${esc(p.yuz)}` : ''}${p.pencere ? ' · camlı' : ''}${p.kontur ? ' · kertmeli' : ''}</div>
+      <div class="et-alt">${p.projeOnEk ? esc(p.projeOnEk) : ''}M${p.modulNo} ${esc(p.modulAd)}${p.daire ? ` · daire ${p.daire}` : ''} · ${esc(bantYaz(p))}${p.delikler.length ? ` · delik: ${esc(p.yuz)}` : ''}${p.pencere ? ' · camlı' : ''}${p.kontur ? ' · kertmeli' : ''}</div>
       ${p.renk ? `<div class="et-alt">${esc(renkAdi(p.renk))}</div>` : ''}
       ${barkodSvg(p.no)}
     </div>`).join('');
@@ -254,29 +254,88 @@ export function etiketlerHtml(cozum, proje) {
  * İç maliyet kırılımı (malzeme, kâr) müşteri teklifinde gösterilmez.
  * @returns {string} HTML
  */
-export function teklifHtml(cozum, proje, hesap, tarih = new Date()) {
+export function teklifHtml(cozum, proje, hesap, tarih = new Date(), ek = {}) {
   const t = proje.teklif || {};
   const para = (v) => `${Math.round(v).toLocaleString('tr-TR')} ₺`;
   const gun = (d) => d.toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric' });
   const son = new Date(tarih.getTime() + (t.gecerlilik || 15) * 864e5);
-  const satirlar = cozum.moduller.filter(({ parcalar, m }) => parcalar.length || makineMi(m)).map(({ m, no }) => {
+  // Modül fiyatı: tek daire (ilk kopya, ana proje).
+  const fiyat = new Map((ek.modulFiyat?.moduller || []).filter((x) => !x.projeOnEk && x.daire <= 1).map((x) => [x.no, x.fiyat]));
+  const fiyatVar = fiyat.size > 0;
+  // Satırlar ve çizim tek daireden (tasarım); üretim listesi kopyaları içerir.
+  const tasarim = cozum.tasarim || cozum;
+  const satirlar = tasarim.moduller.filter(({ parcalar, m }) => parcalar.length || makineMi(m)).map(({ m, no }) => {
     const renk = m.kapakRenk || proje.malzeme.kapak.renk;
     const tur = makineMi(m) ? 'Makine yeri' : { alt: 'Alt dolap', ust: 'Üst dolap', boy: 'Boy dolap' }[m.tip];
-    return `<tr><td>M${no}</td><td>${esc(m.ad)}</td><td>${tur}</td><td>${m.w} × ${m.h} × ${m.d}</td><td>${makineMi(m) && m.altTur !== 'bulasik' ? '—' : esc(renkAdi(renk))}</td></tr>`;
+    return `<tr><td>M${no}</td><td>${esc(m.ad)}</td><td>${tur}</td><td>${m.w} × ${m.h} × ${m.d}</td><td>${makineMi(m) && m.altTur !== 'bulasik' ? '—' : esc(renkAdi(renk))}</td>` +
+      (fiyatVar ? `<td class="tk-sag">${fiyat.get(no) ? para(fiyat.get(no)) : '—'}</td>` : '') + '</tr>';
   }).join('');
+  const daire = cozum.daireSayisi || 1;
+  const ekIs = (cozum.isler || []).slice(1);
   const duvarlar = proje.mekan?.tip === 'L' ? ['A', 'B'] : ['A'];
   return `<div class="teklif">
-    <div class="tk-bas"><div><h1>Mutfak teklifi</h1><div>${esc(proje.ad || '')}${t.musteri ? ` · ${esc(t.musteri)}` : ''}</div></div>
+    <div class="tk-bas"><div><h1>Teklif</h1><div>${esc(proje.ad || '')}${t.musteri ? ` · ${esc(t.musteri)}` : ''}</div></div>
       <div class="tk-tarih">${gun(tarih)}<br>Geçerlilik: ${gun(son)}</div></div>
-    ${duvarlar.map((d) => `<div class="tk-cizim">${cepheSvg(cozum, proje, d)}</div>`).join('')}
-    <table class="tk-tablo"><thead><tr><th>No</th><th>Modül</th><th>Tür</th><th>G × Y × D (mm)</th><th>Kapak</th></tr></thead><tbody>${satirlar}</tbody></table>
+    ${ek.gorsel ? `<img class="tk-gorsel" src="${ek.gorsel}" alt="">` : ''}
+    ${duvarlar.map((d) => `<div class="tk-cizim">${cepheSvg(tasarim, proje, d)}</div>`).join('')}
+    <table class="tk-tablo"><thead><tr><th>No</th><th>Modül</th><th>Tür</th><th>G × Y × D (mm)</th><th>Kapak</th>${fiyatVar ? '<th class="tk-sag">Fiyat</th>' : ''}</tr></thead><tbody>${satirlar}</tbody></table>
     <table class="tk-toplam">
       <tr><td>Gövde: ${esc(proje.malzeme.govde.ad)}, ${esc(renkAdi(proje.malzeme.govde.renk))}</td><td></td></tr>
       <tr><td>Kapak: ${esc(proje.malzeme.kapak.ad)}</td><td></td></tr>
-      <tr><td>Malzeme, hırdavat, üretim${t.montaj ? ' ve montaj' : ''}</td><td>${para(hesap.ara)}</td></tr>
+      ${proje.adet > 1 ? `<tr><td>Adet: ${proje.adet} daire / takım${daire > proje.adet ? ` + ${ekIs.map((x) => `${esc(x.ad)} × ${x.adet}`).join(', ')}` : ''}</td><td></td></tr>` : ekIs.length ? `<tr><td>Ek: ${ekIs.map((x) => `${esc(x.ad)} × ${x.adet}`).join(', ')}</td><td></td></tr>` : ''}
+      ${ek.modulFiyat?.montaj ? `<tr><td>Montaj</td><td>${para(ek.modulFiyat.montaj)}</td></tr>` : ''}
+      <tr><td>Malzeme, hırdavat, üretim${t.montaj ? ' ve montaj' : ''} (KDV hariç)</td><td>${para(hesap.ara)}</td></tr>
       <tr><td>KDV %${t.kdv || 0}</td><td>${para(hesap.kdv)}</td></tr>
-      <tr class="tk-genel"><td>Toplam</td><td>${para(hesap.toplam)}</td></tr>
+      ${daire > 1 ? `<tr><td>Daire başı (KDV dahil)</td><td>${para(hesap.toplam / daire)}</td></tr>` : ''}
+      <tr class="tk-genel"><td>Toplam (KDV dahil)</td><td>${para(hesap.toplam)}</td></tr>
     </table>
-    <p class="tk-not">Tezgâh, evye, ankastre cihazlar ve tesisat işleri fiyata dahil değildir. Ölçüler yerinde son kez alınır.</p>
+    <p class="tk-not">Modül fiyatları KDV dahildir${daire > 1 ? ' ve bir daire içindir' : ''}. Tezgâh, evye, ankastre cihazlar ve tesisat işleri fiyata dahil değildir. Ölçüler yerinde son kez alınır.</p>
+  </div>`;
+}
+
+/** Yazdırılabilir kesim listesi (modül modül ya da toplu). */
+export function kesimListesiHtml(satirlar, proje, bilgi = {}) {
+  const sayi2 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+  let html = '', grup = null;
+  for (const s of satirlar) {
+    if (s.modulNo && s.modulEtiket !== grup) {
+      grup = s.modulEtiket;
+      html += `<tr class="kl-grup"><td colspan="8">${esc(s.modulEtiket)} · ${esc(s.modulAd)}</td></tr>`;
+    }
+    html += `<tr><td>${esc(s.ad)}${s.camli ? ' (camlı)' : ''}${s.kertikli ? ' (kertmeli)' : ''}</td><td>${s.adet}</td><td>${sayi2(s.boy)}</td><td>${sayi2(s.en)}</td>` +
+      `<td>${s.kalinlik}</td><td>${esc(proje.malzeme[s.malzeme]?.ad || s.malzeme)}${s.renk ? ` · ${esc(renkAdi(s.renk))}` : ''}</td><td>${s.boyBant}/${s.enBant}</td><td>${s.nolar.slice(0, 6).join(' ')}${s.nolar.length > 6 ? ' …' : ''}</td></tr>`;
+  }
+  const top = satirlar.reduce((a, s) => a + s.adet, 0);
+  return `<div class="kl">
+    <h1>Kesim listesi · ${esc(proje.ad || '')}</h1>
+    <p>${bilgi.daire > 1 ? `${bilgi.daire} daire / takım · ` : ''}${top} parça · ölçüler kesim ölçüsü (bant düşülmüş) · bant: kaç uzun / kaç kısa kenar</p>
+    <table><thead><tr><th>Parça</th><th>Adet</th><th>Boy</th><th>En</th><th>Kal.</th><th>Malzeme</th><th>Bant</th><th>Parça no</th></tr></thead><tbody>${html}</tbody></table>
+  </div>`;
+}
+
+/** İç maliyet raporu: kalemler, hırdavat, modül başı, teklif özeti. */
+export function maliyetRaporuHtml(proje, { maliyet, hirdavat, hesap, modulFiyat, daire }) {
+  const para = (v) => `${Math.round(v).toLocaleString('tr-TR')} ₺`;
+  const t = proje.teklif || {};
+  const tablo = (bas, satirlar) => `<table><thead><tr>${bas.map((b) => `<th>${b}</th>`).join('')}</tr></thead><tbody>${satirlar.join('')}</tbody></table>`;
+  return `<div class="kl">
+    <h1>Maliyet raporu · ${esc(proje.ad || '')}</h1>
+    <p>${daire > 1 ? `${daire} daire / takım · ` : ''}${new Date().toLocaleDateString('tr-TR')} · iç kullanım içindir</p>
+    <h2>Malzeme, sarf ve fason</h2>
+    ${tablo(['Kalem', 'Miktar', 'Tutar'], maliyet.kalemler.map((k) => `<tr><td>${esc(k.ad)}</td><td>${esc(k.miktar)}</td><td>${para(k.tutar)}</td></tr>`))}
+    <h2>Hırdavat</h2>
+    ${tablo(['Hırdavat', 'Adet', 'Birim', 'Tutar'], hirdavat.map((h) => `<tr><td>${esc(h.ad)}</td><td>${String(h.adet).replace('.', ',')}</td><td>${para(h.birim)}</td><td>${para(h.tutar)}</td></tr>`))}
+    <h2>Özet</h2>
+    ${tablo(['', ''], [
+      `<tr><td>Malzeme + sarf + fason</td><td>${para(hesap.malz)}</td></tr>`,
+      `<tr><td>Hırdavat</td><td>${para(hesap.hird)}</td></tr>`,
+      `<tr><td>İşçilik (${hesap.modulSay} modül × ${para(t.iscilikModul || 0)}) + montaj</td><td>${para(hesap.iscilik)}</td></tr>`,
+      `<tr><td><b>Maliyet</b></td><td><b>${para(hesap.maliyetToplam)}</b></td></tr>`,
+      `<tr><td>Kâr %${t.karOrani || 0}</td><td>${para(hesap.kar)}</td></tr>`,
+      `<tr><td>KDV %${t.kdv || 0}</td><td>${para(hesap.kdv)}</td></tr>`,
+      `<tr><td><b>Müşteriye fiyat</b></td><td><b>${para(hesap.toplam)}</b></td></tr>`,
+    ])}
+    <h2>Modül başına fiyat (KDV dahil${daire > 1 ? ', bir daire' : ''})</h2>
+    ${tablo(['Modül', 'Fiyat'], modulFiyat.moduller.filter((x) => x.daire <= 1).map((x) => `<tr><td>${esc(x.projeOnEk)}M${x.no} ${esc(x.ad)}</td><td>${para(x.fiyat)}</td></tr>`))}
   </div>`;
 }
