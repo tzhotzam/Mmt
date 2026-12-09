@@ -3,10 +3,9 @@
 // ebatlama / net, kasa, pervaz), toplam sağ / sol / adet, notlar, iş tutarı
 // ve onay kutusu. Tarayıcıya bağlı değildir.
 
-import { KAPI_MODELLERI, PERVAZLAR, renkBul, isHesapla } from './kapiModel.js';
+import { KAPI_MODELLERI, PERVAZLAR, BIRIMLER, renkBul, isHesapla, birimYaz } from './kapiModel.js';
 
 const kac = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const sayi = (v) => (v === '' || v == null ? '' : String(Math.round(v * 10) / 10).replace('.', ','));
 const para = (v) => new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 }).format(v) + ' ₺';
 const tarih = (d) => {
   if (!d) return '';
@@ -18,6 +17,8 @@ const tarih = (d) => {
 export function isEmriHtml(k, bugun = new Date()) {
   const is = isHesapla(k);
   const ie = k.isEmri || {};
+  const sayi = (v) => birimYaz(v, k.birim);
+  const br = (BIRIMLER[k.birim] || BIRIMLER.cm).ad;
   const renk = renkBul(k.renk).ad;
   const satir = is.satirlar.map(({ no, k: x, h, birim, s }) => {
     const u = h.uretim, n = x.adet;
@@ -63,7 +64,7 @@ export function isEmriHtml(k, bugun = new Date()) {
     </table>
     <table class="olcu" style="margin-top:3mm">
       <thead>
-        <tr><th colspan="3"></th><th colspan="6">NET ÖLÇÜ</th><th colspan="3">KANAT KABA ÖLÇÜ</th><th colspan="3">KANAT EBATLAMA ÖLÇÜSÜ</th>
+        <tr><th colspan="3"></th><th colspan="6">NET ÖLÇÜ (${br})</th><th colspan="3">KANAT KABA ÖLÇÜ</th><th colspan="3">KANAT EBATLAMA ÖLÇÜSÜ</th>
           <th colspan="3">KANAT NET ÖLÇÜ</th><th colspan="5">KASA NET ÖLÇÜ</th><th colspan="4">PERVAZ NET ÖLÇÜ</th></tr>
         <tr><th>SIRA NO</th><th>BİRİM FİYATI</th><th>CAM</th><th>EN</th><th>BOY</th><th>DER</th><th>SAĞ</th><th>SOL</th><th>ADET</th>
           <th>EN</th><th>BOY</th><th>ADET</th><th>EN</th><th>BOY</th><th>ADET</th><th>EN</th><th>BOY</th><th>ADET</th>
@@ -75,7 +76,7 @@ export function isEmriHtml(k, bugun = new Date()) {
     </table>
     <div class="alt">
       <div><ul>${notlar}</ul>
-        <div class="pay">Paylar: kasa üst = net en − ${sayi(py.kasaUst)} · kasa boy = net boy − ${sayi(py.kasaBoy)} · kanat = kasa üst − ${sayi(py.kanatEn)} × kasa boy − ${sayi(py.kanatBoy)} · ebatlama −${sayi(py.ebatlama)} · kaba +${sayi(py.kaba)} · kasa ${sayi(py.kasaKalinlik)} mm. SAĞ / SOL: menteşe tarafı.</div></div>
+        <div class="pay">Paylar: kasa üst = net en − ${sayi(py.kasaUst)} · kasa boy = net boy − ${sayi(py.kasaBoy)} · kanat = kasa üst − ${sayi(py.kanatEn)} × kasa boy − ${sayi(py.kanatBoy)} · ebatlama −${sayi(py.ebatlama)} · kaba +${sayi(py.kaba)} · kasa kalınlığı ${sayi(py.kasaKalinlik)} (${br}). Bütün ölçüler ${br}. SAĞ / SOL: menteşe tarafı.</div></div>
       <table>
         <tr><th colspan="4">İŞ TUTARI</th></tr>
         <tr><th>MALZEME</th><th>ADET</th><th>BİRİM</th><th>TOPLAM</th></tr>
@@ -91,8 +92,9 @@ export function isEmriHtml(k, bugun = new Date()) {
 /** İş emri satırları Excel'de açılacak CSV (noktalı virgül, ondalık virgül). */
 export function isEmriCsv(k) {
   const is = isHesapla(k);
-  const s = (v) => sayi(v);
-  const basliklar = ['SIRA NO', 'BİRİM FİYATI', 'CAM', 'NET EN', 'NET BOY', 'DER', 'SAĞ', 'SOL', 'ADET',
+  const s = (v) => birimYaz(v, k.birim);
+  const br = (BIRIMLER[k.birim] || BIRIMLER.cm).ad;
+  const basliklar = ['SIRA NO', 'BİRİM FİYATI', 'CAM', `NET EN (${br})`, 'NET BOY', 'DER', 'SAĞ', 'SOL', 'ADET',
     'KABA EN', 'KABA BOY', 'EBATLAMA EN', 'EBATLAMA BOY', 'KANAT NET EN', 'KANAT NET BOY',
     'KASA BOY', 'KASA BOY ADET', 'KASA ÜST', 'KASA ÜST ADET', 'KASA DER', 'PERVAZ BOY DIŞTAN', 'PERVAZ BOY ADET', 'PERVAZ ÜST İÇTEN', 'PERVAZ ÜST ADET'];
   const satirlar = is.satirlar.map(({ no, k: x, h, birim, s: st }) => {

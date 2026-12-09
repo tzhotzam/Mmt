@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   KAPI_MODELLERI, PERVAZLAR, KOLLAR, KILITLER, RENKLER, varsayilanKapi, kapiBirlestir, kapiHesapla,
   kanatDeseni, kanatParcasi, kanatLevhasi, menteseler, KANAT_KALINLIK,
-  listeSenkron, satirSec, isHesapla,
+  listeSenkron, satirSec, isHesapla, birimYaz, birimOku,
 } from '../kapi/js/kapiModel.js';
 import { isEmriHtml, isEmriCsv } from '../kapi/js/isEmri.js';
 import { levhaGcode, CNC_VARSAYILAN } from '../dolap/js/gcode.js';
@@ -34,31 +34,44 @@ const CNC = {
 
 console.log('kapı');
 
-test('net ölçü: atölye Excel iş emri formülleri', () => {
-  // Excel: kasa üst = EN−3, kasa boy = BOY−2, kanat net = kasa üst−7 × kasa boy−5,
+test('net ölçü: atölye Excel iş emri formülleri (Excel cm, program mm)', () => {
+  // Excel (cm): kasa üst = EN−3, kasa boy = BOY−2, kanat net = kasa üst−7 × kasa boy−5,
   // ebatlama = net−0,2, kaba = net+1,3; kasa boy adedi 2, üst 1, pervaz 4 + 2.
   const k = kapiBirlestir({ ...varsayilanKapi(), olcu: { giris: 'net', en: 900, boy: 2100, duvar: 180 }, adet: 2 });
   const h = kapiHesapla(k);
   const u = h.uretim;
-  assert.deepEqual([u.kasaUst, u.kasaBoy, u.kasaDer], [897, 2098, 180]);
-  assert.deepEqual(u.kanat, { en: 890, boy: 2093 });
-  assert.deepEqual(u.ebatlama, { en: 889.8, boy: 2092.8 });
-  assert.deepEqual(u.kaba, { en: 891.3, boy: 2094.3 });
-  assert.equal(k.olcu.w, 890);
+  assert.deepEqual([u.kasaUst, u.kasaBoy, u.kasaDer], [870, 2080, 180]);
+  assert.deepEqual(u.kanat, { en: 800, boy: 2030 });
+  assert.deepEqual(u.ebatlama, { en: 798, boy: 2028 });
+  assert.deepEqual(u.kaba, { en: 813, boy: 2043 });
+  assert.equal(k.olcu.w, 800);
+  assert.deepEqual([h.kabaGen, h.kabaYuk], [900, 2100]);
+  assert.ok(h.altBosluk > 0 && h.altBosluk < 20);
   const ad = (a) => h.kesim.find((s) => s.ad === a);
   assert.equal(ad('Kasa boy').adet, 4);
-  assert.equal(ad('Kasa boy').boy, 2098);
+  assert.equal(ad('Kasa boy').boy, 2080);
   assert.equal(ad('Kasa üst').adet, 2);
   assert.equal(ad('Kasa üst').kalinlik, 35);
   assert.equal(ad('Pervaz boy').adet, 8);
   assert.equal(ad('Pervaz üst').adet, 4);
   // Paylar değişince sonuç da değişir.
-  const k2 = kapiBirlestir({ ...k, pay: { ...k.pay, kanatEn: 10 } });
-  assert.equal(kapiHesapla(k2).uretim.kanat.en, 887);
+  const k2 = kapiBirlestir({ ...k, pay: { ...k.pay, kanatEn: 100 } });
+  assert.equal(kapiHesapla(k2).uretim.kanat.en, 770);
+  // Birim: ekranda cm, hesap mm.
+  assert.equal(k.birim, 'cm');
+  assert.equal(birimYaz(2028, 'cm'), '202,8');
+  assert.equal(birimYaz(2028, 'mm'), '2028');
+  assert.equal(birimOku('90,5', 'cm'), 905);
+  assert.equal(birimOku('905', 'mm'), 905);
   // Eski kayıt (ölçü türü yok) kanat ölçüsü olarak okunur.
   const e = kapiBirlestir({ olcu: { w: 850, h: 2050, duvar: 150 } });
   assert.equal(e.olcu.giris, 'kanat');
   assert.equal(e.olcu.w, 850);
+  // İlk sürümün cm değerli payları mm'ye çevrilir, kanat ölçüsü korunur.
+  const ilk = kapiBirlestir({ olcu: { giris: 'net', en: 810, boy: 2007, w: 800, h: 2000, duvar: 200 },
+    pay: { kasaUst: 3, kasaBoy: 2, kanatEn: 7, kanatBoy: 5, ebatlama: 0.2, kaba: 1.3, kasaKalinlik: 35 } });
+  assert.equal(ilk.pay.kanatEn, 70);
+  assert.deepEqual([ilk.olcu.en, ilk.olcu.boy, ilk.olcu.w, ilk.olcu.h], [900, 2070, 800, 2000]);
 });
 
 test('iş emri: satırlar, sağ / sol, dolu / camlı, toplam, CSV ve sayfa', () => {
@@ -73,12 +86,14 @@ test('iş emri: satırlar, sağ / sol, dolu / camlı, toplam, CSV ve sayfa', () 
   assert.equal(is.camli.adet, 3);
   assert.equal(is.camli.tutar, 21000);
   assert.equal(is.toplam, is.dolu.tutar + 21000);
-  assert.equal(is.kesim.find((s) => s.ad === 'Kanat' && s.en === 890).adet, 3);
+  assert.equal(is.kesim.find((s) => s.ad === 'Kanat' && s.boy === 2030).adet, 3);
   // Satır seçince ölçü kapıya geçer.
   satirSec(k, 1);
-  assert.deepEqual([k.olcu.w, k.yon, k.adet], [890, 'sag', 3]);
+  assert.deepEqual([k.olcu.w, k.olcu.h, k.yon, k.adet], [800, 2030, 'sag', 3]);
   const csv = isEmriCsv(k);
-  assert.ok(csv.includes('2;7000;VAR;900;2100;200;3;;3;891,3;2094,3;889,8;2092,8;890;2093;2098;6;897;3;200'));
+  assert.ok(csv.includes('2;7000;VAR;90;210;20;3;;3;81,3;204,3;79,8;202,8;80;203;208;6;87;3;20'), csv);
+  k.birim = 'mm';
+  assert.ok(isEmriCsv(k).includes('2;7000;VAR;900;2100;200;3;;3;813;2043;798;2028;800;2030;2080;6;870;3;200'));
   const html = isEmriHtml(k);
   assert.ok(html.includes('KAPI İŞ EMRİ') && html.includes('KANAT EBATLAMA ÖLÇÜSÜ') && html.includes('GENEL TOPLAM'));
 });

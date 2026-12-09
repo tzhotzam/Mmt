@@ -8,7 +8,7 @@
 import {
   KAPI_MODELLERI, RENKLER, PERVAZLAR, PERVAZ_ENLERI, METAL_RENKLER, MENTESELER, KOLLAR, KILITLER,
   STANDART_GENISLIK, STANDART_YUKSEKLIK, varsayilanKapi, kapiBirlestir, renkBul, kapiHesapla, kanatDeseni, kanatLevhasi,
-  OLCU_PAYLARI, listeSenkron, satirSec, isHesapla,
+  OLCU_PAYLARI, BIRIMLER, birimYaz, birimOku, listeSenkron, satirSec, isHesapla,
 } from './kapiModel.js';
 import { isEmriHtml, isEmriCsv } from './isEmri.js';
 import { olustur } from './kapi3d.js';
@@ -25,6 +25,9 @@ const oku = (k) => { try { return localStorage.getItem(k); } catch { return null
 const yaz = (k, v) => { try { localStorage.setItem(k, v); } catch { /* yer yok ya da kapalı */ } };
 const para = (v) => new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 }).format(v);
 const mm = (v) => `${String(Math.round(v * 10) / 10).replace('.', ',')}`;
+// Ölçü adımı ve iş emri seçili birimde (cm / mm); hesap ve CNC hep mm.
+const by = (v) => birimYaz(v, kapi.birim);
+const br = () => BIRIMLER[kapi.birim]?.ad || 'cm';
 
 const ADIMLAR = { model: 'Model', renk: 'Yüzey', pervaz: 'Pervaz modelleri', mentese: 'Menteşeler', kol: 'Kapı kolları', kilit: 'Kilit', olcu: 'Ölçü ve yön' };
 
@@ -152,7 +155,7 @@ function seciliAd() {
     case 'mentese': return `${MENTESELER[kapi.mentese.model].ad} ${metal(kapi.mentese.renk)}`;
     case 'kol': return `${KOLLAR[kapi.kol.model].ad} · ${metal(kapi.kol.renk)}`;
     case 'kilit': return KILITLER[kapi.kilit].ad;
-    case 'olcu': return kapi.olcu.giris === 'net' ? `Net ${mm(kapi.olcu.en)} × ${mm(kapi.olcu.boy)} mm` : `Kanat ${mm(kapi.olcu.w)} × ${mm(kapi.olcu.h)} mm`;
+    case 'olcu': return kapi.olcu.giris === 'net' ? `Net ${by(kapi.olcu.en)} × ${by(kapi.olcu.boy)} ${br()}` : `Kanat ${by(kapi.olcu.w)} × ${by(kapi.olcu.h)} ${br()}`;
     default: return '';
   }
 }
@@ -278,29 +281,37 @@ function olcuCiz(kap) {
   const o = kapi.olcu, py = kapi.pay, net = o.giris === 'net';
   const enDus = py.kasaUst + py.kanatEn, boyDus = py.kasaBoy + py.kanatBoy;
   ciplar(kap, 'Hangi ölçüyü yazıyorsunuz?', [['net', 'Net ölçü (kasa yeri)'], ['kanat', 'Kanat ölçüsü']], o.giris, (g) => { o.giris = g; hesapla(); });
+  ciplar(kap, 'Birim', [['cm', 'cm'], ['mm', 'mm']], kapi.birim, (b) => { kapi.birim = b; hesapla(); });
   const kanatAyarla = (a, v) => {
     if (!net) o[a] = v;
     else if (a === 'w') o.en = v + enDus;
     else o.boy = v + boyDus;
     hesapla();
   };
-  ciplar(kap, 'Standart kanat genişliği', [...STANDART_GENISLIK.map((w) => [w, `${w}`]), ['ozel', 'Özel']], STANDART_GENISLIK.includes(o.w) ? o.w : 'ozel', (w) => {
+  ciplar(kap, 'Standart kanat genişliği', [...STANDART_GENISLIK.map((w) => [w, by(w)]), ['ozel', 'Özel']], STANDART_GENISLIK.includes(o.w) ? o.w : 'ozel', (w) => {
     if (w !== 'ozel') kanatAyarla('w', w); else $('#olcu-a')?.focus();
   });
-  ciplar(kap, 'Standart kanat yüksekliği', [...STANDART_YUKSEKLIK.map((h) => [h, `${h}`]), ['ozel', 'Özel']], STANDART_YUKSEKLIK.includes(o.h) ? o.h : 'ozel', (h) => {
+  ciplar(kap, 'Standart kanat yüksekliği', [...STANDART_YUKSEKLIK.map((h) => [h, by(h)]), ['ozel', 'Özel']], STANDART_YUKSEKLIK.includes(o.h) ? o.h : 'ozel', (h) => {
     if (h !== 'ozel') kanatAyarla('h', h); else $('#olcu-b')?.focus();
   });
   const [a, b] = net ? ['en', 'boy'] : ['w', 'h'];
   const [ea, eb] = net ? [enDus, boyDus] : [0, 0];
   const sat = document.createElement('div');
   sat.className = 'olcu-satir';
+  const bol = BIRIMLER[kapi.birim]?.bol || 10;
+  const dg = (v) => Math.round((v / bol) * 100) / 100;
+  const artis = bol === 10 ? '0.1' : '1';
   sat.innerHTML = `
-    <label>${net ? 'Net en' : 'Kanat genişliği'} (mm)<input id="olcu-a" type="number" inputmode="decimal" min="${500 + ea}" max="${1200 + ea}" step="1" value="${o[a]}"></label>
-    <label>${net ? 'Net boy' : 'Kanat yüksekliği'} (mm)<input id="olcu-b" type="number" inputmode="decimal" min="${1700 + eb}" max="${2600 + eb}" step="1" value="${o[b]}"></label>
-    <label>${net ? 'Der (duvar)' : 'Duvar kalınlığı'} (mm)<input id="olcu-d" type="number" inputmode="numeric" min="80" max="400" step="1" value="${o.duvar}"></label>`;
+    <label>${net ? 'Net en' : 'Kanat genişliği'} (${br()})<input id="olcu-a" type="number" inputmode="decimal" min="${dg(500 + ea)}" max="${dg(1200 + ea)}" step="${artis}" value="${dg(o[a])}"></label>
+    <label>${net ? 'Net boy' : 'Kanat yüksekliği'} (${br()})<input id="olcu-b" type="number" inputmode="decimal" min="${dg(1700 + eb)}" max="${dg(2600 + eb)}" step="${artis}" value="${dg(o[b])}"></label>
+    <label>${net ? 'Der (duvar)' : 'Duvar kalınlığı'} (${br()})<input id="olcu-d" type="number" inputmode="decimal" min="${dg(80)}" max="${dg(400)}" step="${artis}" value="${dg(o.duvar)}"></label>`;
   kap.appendChild(sat);
   for (const [id, alan] of [['#olcu-a', a], ['#olcu-b', b], ['#olcu-d', 'duvar']]) {
-    sat.querySelector(id).addEventListener('change', (e) => { o[alan] = Number(String(e.target.value).replace(',', '.')); hesapla(); });
+    sat.querySelector(id).addEventListener('change', (e) => {
+      const v = birimOku(e.target.value, kapi.birim);
+      if (Number.isFinite(v) && v > 0) o[alan] = v;
+      hesapla();
+    });
   }
   ciplar(kap, 'Menteşe tarafı (kapıya karşıdan bakınca)', [['sol', 'Sol'], ['sag', 'Sağ']], kapi.yon, (y) => { kapi.yon = y; hesapla(); });
   const satir = kapi.liste[kapi.aktif];
@@ -315,18 +326,18 @@ function olcuCiz(kap) {
   const bilgi = document.createElement('div');
   bilgi.className = 'bilgi-kutu uretim';
   bilgi.innerHTML = `
-    <b class="u-bas">Üretim ölçüleri</b>
+    <b class="u-bas">Üretim ölçüleri (${br()})</b>
     <table><tbody>
-      <tr><td>Kanat net</td><td><b>${mm(u.kanat.en)} × ${mm(u.kanat.boy)}</b></td></tr>
-      <tr><td>Kanat ebatlama</td><td>${mm(u.ebatlama.en)} × ${mm(u.ebatlama.boy)}</td></tr>
-      <tr><td>Kanat kaba</td><td>${mm(u.kaba.en)} × ${mm(u.kaba.boy)}</td></tr>
-      <tr><td>Kasa üst</td><td><b>${mm(u.kasaUst)}</b> · ${kapi.adet} adet</td></tr>
-      <tr><td>Kasa boy</td><td><b>${mm(u.kasaBoy)}</b> · ${2 * kapi.adet} adet · der ${mm(u.kasaDer)}</td></tr>
-      <tr><td>Pervaz boy</td><td>${mm(u.pervazBoy)} · ${4 * kapi.adet} adet</td></tr>
-      <tr><td>Pervaz üst</td><td>${mm(u.pervazUst)} · ${2 * kapi.adet} adet</td></tr>
-      ${net ? `<tr><td>Net ölçü</td><td>${mm(o.en)} × ${mm(o.boy)}</td></tr>` : `<tr><td>Duvar kaba açıklığı</td><td>${mm(hesap.kabaGen)} × ${mm(hesap.kabaYuk)}</td></tr>`}
+      <tr><td>Kanat net</td><td><b>${by(u.kanat.en)} × ${by(u.kanat.boy)}</b></td></tr>
+      <tr><td>Kanat ebatlama</td><td>${by(u.ebatlama.en)} × ${by(u.ebatlama.boy)}</td></tr>
+      <tr><td>Kanat kaba</td><td>${by(u.kaba.en)} × ${by(u.kaba.boy)}</td></tr>
+      <tr><td>Kasa üst</td><td><b>${by(u.kasaUst)}</b> · ${kapi.adet} adet</td></tr>
+      <tr><td>Kasa boy</td><td><b>${by(u.kasaBoy)}</b> · ${2 * kapi.adet} adet · der ${by(u.kasaDer)}</td></tr>
+      <tr><td>Pervaz boy</td><td>${by(u.pervazBoy)} · ${4 * kapi.adet} adet</td></tr>
+      <tr><td>Pervaz üst</td><td>${by(u.pervazUst)} · ${2 * kapi.adet} adet</td></tr>
+      ${net ? `<tr><td>Net ölçü</td><td>${by(o.en)} × ${by(o.boy)}</td></tr>` : `<tr><td>Duvar kaba açıklığı</td><td>${by(hesap.kabaGen)} × ${by(hesap.kabaYuk)}</td></tr>`}
     </tbody></table>
-    <small>Paylar: kasa üst −${mm(py.kasaUst)}, kasa boy −${mm(py.kasaBoy)}, kanat en −${mm(py.kanatEn)}, boy −${mm(py.kanatBoy)} · Detay → Ölçü payları'ndan değişir.</small>`;
+    <small>Paylar (${br()}): kasa üst −${by(py.kasaUst)}, kasa boy −${by(py.kasaBoy)}, kanat en −${by(py.kanatEn)}, boy −${by(py.kanatBoy)}, ebatlama −${by(py.ebatlama)}, kaba +${by(py.kaba)} · Detay → Ölçü payları'ndan değişir.</small>`;
   kap.appendChild(bilgi);
 
   // İş emri satırları: her satır bir ölçü (model ve renk ortak).
@@ -335,9 +346,9 @@ function olcuCiz(kap) {
   ie.innerHTML = `
     <p class="ara-baslik">İş emri satırları</p>
     <div class="tablo-kap"><table>
-      <thead><tr><th>#</th><th>${net ? 'Net ölçü' : 'Kanat'}</th><th>Yön</th><th>Kanat</th><th class="sayi">Adet</th></tr></thead>
+      <thead><tr><th>#</th><th>${net ? 'Net ölçü' : 'Kanat'} (${br()})</th><th>Yön</th><th>Kanat</th><th class="sayi">Adet</th></tr></thead>
       <tbody>${isHesap.satirlar.map((x, i) => `<tr data-i="${i}" class="${i === kapi.aktif ? 'secili' : ''}" tabindex="0">
-        <td>${x.no}</td><td>${x.s.giris === 'net' ? `${mm(x.s.en)} × ${mm(x.s.boy)}` : `${mm(x.s.w)} × ${mm(x.s.h)}`}</td>
+        <td>${x.no}</td><td>${x.s.giris === 'net' ? `${by(x.s.en)} × ${by(x.s.boy)}` : `${by(x.s.w)} × ${by(x.s.h)}`}</td>
         <td>${x.k.yon === 'sag' ? 'Sağ' : 'Sol'}</td><td>${x.s.cam ? 'Camlı' : 'Dolu'}</td><td class="sayi">${x.k.adet}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="4">Toplam · sağ ${isHesap.sag} · sol ${isHesap.sol}</td><td class="sayi">${isHesap.adet}</td></tr></tfoot>
     </table></div>
@@ -407,9 +418,9 @@ function detayCiz() {
   const cok = k.liste.length > 1;
   $('#detay-icerik').innerHTML = `
     <h3>Ölçüler${cok ? ` · seçili satır (${k.aktif + 1}.)` : ''}</h3>
-    <div class="bilgi-kutu">${k.olcu.giris === 'net' ? `Net ölçü <b>${mm(k.olcu.en)} × ${mm(k.olcu.boy)} mm</b> · der ${mm(h.T)} mm<br>` : ''}
-      Kanat net <b>${mm(u.kanat.en)} × ${mm(u.kanat.boy)} × 40 mm</b> · ebatlama ${mm(u.ebatlama.en)} × ${mm(u.ebatlama.boy)} · kaba ${mm(u.kaba.en)} × ${mm(u.kaba.boy)}<br>
-      Kasa üst <b>${mm(u.kasaUst)}</b> · kasa boy <b>${mm(u.kasaBoy)}</b> · pervaz boy ${mm(u.pervazBoy)} · pervaz üst ${mm(u.pervazUst)}<br>
+    <div class="bilgi-kutu">Ölçüler ${br()}<br>${k.olcu.giris === 'net' ? `Net ölçü <b>${by(k.olcu.en)} × ${by(k.olcu.boy)}</b> · der ${by(h.T)}<br>` : ''}
+      Kanat net <b>${by(u.kanat.en)} × ${by(u.kanat.boy)}</b> (kalınlık 40 mm) · ebatlama ${by(u.ebatlama.en)} × ${by(u.ebatlama.boy)} · kaba ${by(u.kaba.en)} × ${by(u.kaba.boy)}<br>
+      Kasa üst <b>${by(u.kasaUst)}</b> · kasa boy <b>${by(u.kasaBoy)}</b> · pervaz boy ${by(u.pervazBoy)} · pervaz üst ${by(u.pervazUst)}<br>
       ${kac(KAPI_MODELLERI[k.model].kod)} ${kac(KAPI_MODELLERI[k.model].ad)} · ${kac(renkBul(k.renk).ad)} · menteşe ${k.yon === 'sol' ? 'solda' : 'sağda'}<br>
       Menteşe alttan ${h.menteseler.map(mm).join(' / ')} mm · kol ekseni yerden 1000 mm, aks 50 mm</div>
     <div class="dugmeler yazdirma-yok" style="margin-top:10px">
@@ -418,13 +429,13 @@ function detayCiz() {
     </div>
     <h3>Fiyat${cok ? ` · ${k.liste.length} satır, ${is.adet} kapı` : ''}</h3>
     <div class="tablo-kap"><table><tbody>
-      ${cok ? is.satirlar.map((x) => `<tr><td>${x.no}. ${x.s.giris === 'net' ? `${mm(x.s.en)} × ${mm(x.s.boy)}` : `${mm(x.s.w)} × ${mm(x.s.h)}`} · ${x.k.yon === 'sag' ? 'sağ' : 'sol'} · ${x.s.cam ? 'camlı' : 'dolu'} · ${x.k.adet} × ${para(x.birim)}</td><td class="sayi">${para(x.tutar)}</td></tr>`).join('')
+      ${cok ? is.satirlar.map((x) => `<tr><td>${x.no}. ${x.s.giris === 'net' ? `${by(x.s.en)} × ${by(x.s.boy)}` : `${by(x.s.w)} × ${by(x.s.h)}`} ${br()} · ${x.k.yon === 'sag' ? 'sağ' : 'sol'} · ${x.s.cam ? 'camlı' : 'dolu'} · ${x.k.adet} × ${para(x.birim)}</td><td class="sayi">${para(x.tutar)}</td></tr>`).join('')
         : h.kalem.map((x) => `<tr><td>${kac(x.ad)}</td><td class="sayi">${para(x.tutar)}</td></tr>`).join('')}
     </tbody><tfoot>
       ${!cok && k.adet > 1 ? `<tr><td>Bir kapı</td><td class="sayi">${para(is.satirlar[0].birim)}</td></tr>` : ''}
       <tr><td>Toplam${is.adet > 1 ? ` (${is.adet} kapı)` : ''} · KDV dahil</td><td class="sayi">${para(is.toplam)}</td></tr>
     </tfoot></table></div>
-    <h3>Kesim listesi${cok ? ' (bütün satırlar)' : ''}</h3>
+    <h3>Kesim listesi (mm)${cok ? ' · bütün satırlar' : ''}</h3>
     <div class="tablo-kap"><table>
       <thead><tr><th>Parça</th><th class="sayi">Adet</th><th class="sayi">Boy</th><th class="sayi">En</th><th class="sayi">Kal.</th><th>Not</th></tr></thead>
       <tbody>${is.kesim.map((s) => `<tr><td>${kac(s.ad)}</td><td class="sayi">${s.adet}</td><td class="sayi">${mm(s.boy)}</td><td class="sayi">${mm(s.en)}</td><td class="sayi">${mm(s.kalinlik)}</td><td>${kac(s.not)}</td></tr>`).join('')}</tbody>
@@ -433,7 +444,7 @@ function detayCiz() {
     <div class="tablo-kap"><table><tbody>
       ${is.hirdavat.map((x) => `<tr><td>${kac(x.ad)}</td><td class="sayi">${String(x.adet).replace('.', ',')} ${x.birim || 'adet'}</td></tr>`).join('')}
     </tbody></table></div>
-    <h3 class="yazdirma-yok">CNC (kanat${cok ? `, seçili satır: ${mm(u.kanat.en)} × ${mm(u.kanat.boy)}` : ''})</h3>
+    <h3 class="yazdirma-yok">CNC (kanat${cok ? `, seçili satır: ${mm(u.kanat.en)} × ${mm(u.kanat.boy)} mm` : ''})</h3>
     <div class="dugmeler yazdirma-yok">
       <select id="cnc-post" aria-label="Kontrol ünitesi">${Object.entries(POSTLAR).map(([id, p]) => `<option value="${id}"${id === cnc.post ? ' selected' : ''}>${kac(p.ad)}</option>`).join('')}</select>
       ${desenVar ? `<button type="button" id="g-desen" class="koyu">Desen G-code · ${sureYaz(on.sure)}</button>` : ''}
@@ -451,9 +462,9 @@ function detayCiz() {
       <label class="alan">Camlı birim fiyat (boşsa hesap)<input type="number" min="0" data-ie-sayi="camliFiyat" value="${k.isEmri.camliFiyat || ''}"></label>
     </div>
     <label class="alan yazdirma-yok">Notlar (her satır bir madde)<textarea data-ie="not" rows="3">${kac(k.isEmri.not)}</textarea></label>
-    <h3 class="yazdirma-yok">Ölçü payları (mm)</h3>
+    <h3 class="yazdirma-yok">Ölçü payları (${br()})</h3>
     <div class="olcu-satir yazdirma-yok">
-      ${Object.keys(OLCU_PAYLARI).map((a) => `<label class="alan">${PAY_ADLARI[a]}<input type="number" step="0.1" data-pay="${a}" value="${k.pay[a]}"></label>`).join('')}
+      ${Object.keys(OLCU_PAYLARI).map((a) => `<label class="alan">${PAY_ADLARI[a]}<input type="text" inputmode="decimal" data-pay="${a}" value="${by(k.pay[a])}"></label>`).join('')}
     </div>
     <div class="dugmeler yazdirma-yok"><button type="button" id="pay-sifirla">Payları atölye varsayılanına döndür</button></div>
     <h3 class="yazdirma-yok">Fiyat ayarları (₺, KDV dahil)</h3>
@@ -479,7 +490,7 @@ function detayCiz() {
     el.addEventListener('change', () => { k.fiyat[el.dataset.fiyat] = Math.max(0, Number(el.value) || 0); hesapla(); });
   }
   for (const el of $$('[data-pay]')) {
-    el.addEventListener('change', () => { k.pay[el.dataset.pay] = Number(String(el.value).replace(',', '.')) || 0; hesapla(); });
+    el.addEventListener('change', () => { const v = birimOku(el.value, k.birim); if (Number.isFinite(v)) k.pay[el.dataset.pay] = v; hesapla(); });
   }
   for (const el of $$('[data-ie]')) el.addEventListener('change', () => { k.isEmri[el.dataset.ie] = el.value; hesapla(); });
   for (const el of $$('[data-ie-sayi]')) el.addEventListener('change', () => { k.isEmri[el.dataset.ieSayi] = Math.max(0, Number(el.value) || 0); hesapla(); });

@@ -84,13 +84,29 @@ export const STANDART_GENISLIK = [700, 750, 800, 850, 900];
 export const STANDART_YUKSEKLIK = [1950, 2000, 2050, 2100];
 
 /**
- * Atölyenin iş emri payları (mm). Ölçülen net ölçüden:
+ * Atölyenin iş emri payları (mm; Excel'de cm: 3, 2, 7, 5, 0,2, 1,3). Ölçülen net ölçüden:
  *   kasa üst = net en − kasaUst,  kasa boy = net boy − kasaBoy
  *   kanat net = kasa üst − kanatEn  ×  kasa boy − kanatBoy
  *   kanat ebatlama = kanat net − ebatlama,  kanat kaba = kanat net + kaba
  * Varsayılanlar atölyenin Excel iş emrindeki formüllerdir.
  */
-export const OLCU_PAYLARI = { kasaUst: 3, kasaBoy: 2, kanatEn: 7, kanatBoy: 5, ebatlama: 0.2, kaba: 1.3, kasaKalinlik: 35 };
+export const OLCU_PAYLARI = { kasaUst: 30, kasaBoy: 20, kanatEn: 70, kanatBoy: 50, ebatlama: 2, kaba: 13, kasaKalinlik: 35 };
+// İlk sürümde paylar yanlışlıkla mm diye cm değerleriyle girilmişti.
+const ESKI_PAYLAR = { kasaUst: 3, kasaBoy: 2, kanatEn: 7, kanatBoy: 5, ebatlama: 0.2, kaba: 1.3 };
+
+/** Ölçü birimi (ekranda ve iş emrinde; hesap hep mm). */
+export const BIRIMLER = { cm: { ad: 'cm', bol: 10 }, mm: { ad: 'mm', bol: 1 } };
+/** mm değeri seçili birimde, ondalık virgülle. */
+export function birimYaz(v, birim = 'cm') {
+  if (v === '' || v == null || !Number.isFinite(Number(v))) return '';
+  const b = BIRIMLER[birim] || BIRIMLER.cm;
+  return String(Math.round((Number(v) / b.bol) * 100) / 100).replace('.', ',');
+}
+/** Seçili birimde yazılan değer (virgül de olur) → mm. */
+export function birimOku(metin, birim = 'cm') {
+  const b = BIRIMLER[birim] || BIRIMLER.cm;
+  return Math.round(Number(String(metin).trim().replace(',', '.')) * b.bol * 10) / 10;
+}
 
 export function varsayilanKapi() {
   return {
@@ -104,8 +120,9 @@ export function varsayilanKapi() {
     kilit: 'manyetik',
     // giris: 'net' → en/boy ölçülen net ölçüdür, kanat (w, h) paylardan çıkar.
     //        'kanat' → w/h doğrudan kanat ölçüsüdür.
-    olcu: { giris: 'net', en: 810, boy: 2007, w: 800, h: 2000, duvar: 200 },
+    olcu: { giris: 'net', en: 900, boy: 2070, w: 800, h: 2000, duvar: 200 },
     pay: { ...OLCU_PAYLARI },
+    birim: 'cm',                // ekranda / iş emrinde ölçü birimi (Excel'deki gibi cm)
     yon: 'sol',                 // menteşe tarafı (kapıya karşıdan bakınca)
     adet: 1,
     // İş emri: birden çok ölçü satırı (model ve renk ortak). Seçili satır
@@ -141,6 +158,21 @@ export function kapiBirlestir(k) {
     return a;
   };
   const p = derin(v, k || {});
+  if (!BIRIMLER[p.birim]) p.birim = 'cm';
+  // İlk sürümün cm değerli payları (3, 2, 7, 5…) → mm.
+  if (k?.pay && Object.entries(ESKI_PAYLAR).every(([a, x]) => Number(k.pay[a]) === x)) {
+    p.pay = { ...OLCU_PAYLARI, kasaKalinlik: p.pay.kasaKalinlik };
+    if (p.olcu.giris === 'net') {
+      p.olcu.en = r1(p.olcu.w + OLCU_PAYLARI.kasaUst + OLCU_PAYLARI.kanatEn);
+      p.olcu.boy = r1(p.olcu.h + OLCU_PAYLARI.kasaBoy + OLCU_PAYLARI.kanatBoy);
+      for (const s of Array.isArray(p.liste) ? p.liste : []) {
+        if (s?.giris === 'net' && Number.isFinite(s.w)) {
+          s.en = r1(s.w + OLCU_PAYLARI.kasaUst + OLCU_PAYLARI.kanatEn);
+          s.boy = r1(s.h + OLCU_PAYLARI.kasaBoy + OLCU_PAYLARI.kanatBoy);
+        }
+      }
+    }
+  }
   // Eski kayıt (ölçü türü yok): girilen ölçü kanattı.
   if (k?.olcu && k.olcu.giris === undefined) {
     p.olcu.giris = 'kanat';
@@ -276,13 +308,16 @@ export function kapiHesapla(k) {
   const pe = k.pervaz.en;
   // Atölye usulü (iş emri): kasa ve kanat net ölçüden paylarla.
   const kasaUst = r1(W + py.kanatEn), kasaBoy = r1(H + py.kanatBoy);
-  // Kasa iç açıklığı: net girişte kasa üst × kasa boy (başlık dikmelerin
-  // arasında), kanat girişinde kanat + 3 mm yan/üst, 8 mm alt boşluk.
-  const icGen = net ? kasaUst : W + 2 * BOSLUK;
-  const icYuk = net ? kasaBoy : H + BOSLUK + ALT_BOSLUK;
-  const altBosluk = net ? Math.max(0, py.kanatBoy - BOSLUK) : ALT_BOSLUK;
-  const kabaGen = icGen + 2 * KASA_KALINLIK + 20;  // duvar kaba açıklığı (10 mm köpük payı)
-  const kabaYuk = icYuk + KASA_KALINLIK + 10;
+  // Kasa iç açıklığı: net girişte kasa üst / boy dış ölçüdür (gönyeli),
+  // içi kasa kalınlığı kadar dar; kanat girişinde kanat + 3 mm yan/üst,
+  // 8 mm alt boşluk.
+  const kk = py.kasaKalinlik;
+  const icGen = net ? Math.max(W, r1(kasaUst - 2 * kk)) : W + 2 * BOSLUK;
+  const icYuk = net ? Math.max(H, r1(kasaBoy - kk)) : H + BOSLUK + ALT_BOSLUK;
+  const altBosluk = net ? Math.max(0, r1(icYuk - H - BOSLUK)) : ALT_BOSLUK;
+  // Duvar kaba açıklığı: net girişte ölçülen net ölçünün kendisi.
+  const kabaGen = net ? k.olcu.en : icGen + 2 * KASA_KALINLIK + 20;  // (10 mm köpük payı)
+  const kabaYuk = net ? k.olcu.boy : icYuk + KASA_KALINLIK + 10;
   const desen = kanatDeseni(k);
   const ms = menteseler(k);
   const n = k.adet;

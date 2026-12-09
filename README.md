@@ -405,18 +405,19 @@ Ayrı kurulan iç kapı uygulaması. Telefonda adım adım:
   istenirse doğrudan kanat ölçüsü de yazılır. Menteşe tarafı (sağ / sol),
   dolu / camlı, adet.
 
-**Net ölçüden üretim ölçüsü** (atölyenin Excel iş emrindeki formüller; paylar
-☰ → Ölçü payları'ndan değişir):
+**Net ölçüden üretim ölçüsü** (atölyenin Excel iş emrindeki formüller; Excel
+cm ile çalışır, program içeride mm; ölçüler ekranda ve iş emrinde cm ya da mm
+gösterilir; paylar ☰ → Ölçü payları'ndan değişir):
 
-| Ölçü | Formül (varsayılan pay) | 810 × 2007 için |
+| Ölçü | Formül (varsayılan pay) | 90 × 210 cm için |
 |---|---|---|
-| Kasa üst | net en − 3 | 807 (1 adet) |
-| Kasa boy | net boy − 2 | 2005 (2 adet) |
-| Kanat net | kasa üst − 7 × kasa boy − 5 | 800 × 2000 |
-| Kanat ebatlama | kanat − 0,2 | 799,8 × 1999,8 |
-| Kanat kaba | kanat + 1,3 | 801,3 × 2001,3 |
-| Pervaz boy | kasa boy + pervaz eni (dıştan) | 2085 (4 adet) |
-| Pervaz üst | kasa üst (içten) | 807 (2 adet) |
+| Kasa üst | net en − 3 cm | 87 (1 adet) |
+| Kasa boy | net boy − 2 cm | 208 (2 adet) |
+| Kanat net | kasa üst − 7 cm × kasa boy − 5 cm | 80 × 203 |
+| Kanat ebatlama | kanat − 0,2 cm | 79,8 × 202,8 |
+| Kanat kaba | kanat + 1,3 cm | 81,3 × 204,3 |
+| Pervaz boy | kasa iç yüksekliği (kasa boy − 3,5) + pervaz eni (dıştan) | 212,5 (4 adet) |
+| Pervaz üst | kasa iç genişliği (kasa üst − 2 × 3,5, içten) | 80 (2 adet) |
 
 **İş emri:** ölçü adımında birden çok satır (her satır bir ölçü, yön, dolu /
 camlı, adet; model ve renk ortak). **İş emri yazdır** Excel'deki düzende A4
