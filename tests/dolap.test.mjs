@@ -1314,9 +1314,9 @@ test('montaj föyü: modül başına sayfa, adımlar, şema', () => {
   assert.equal((h.match(/class="mf-sema"/g) || []).length, 2 * n);
   assert.ok(h.includes('Rayları') && h.includes('Menteşeleri'));
   // Delik yerleri sayfası: minifix ve menteşe yerleri ölçüleriyle.
-  const dy = (h.match(/class="montaj mf-delik-sayfa"/g) || []).length;
+  const dy = (h.match(/class="mf-delik-bolum"/g) || []).length;
   assert.ok(dy >= 1 && dy <= n, `delik sayfası ${dy}`);
-  assert.ok(h.includes('delik yerleri') && h.includes('mf-delik-svg'));
+  assert.ok(h.includes('Delik yerleri') && h.includes('mf-delik-svg'));
   assert.ok(/Minifix Ø5 × 11: <b>4<\/b>/.test(h), 'yanda minifix yok');
   assert.ok(/Menteşe kapı Ø35 × 13: <b>2<\/b>/.test(h), 'kapakta menteşe kabı yok');
   assert.ok(h.includes('Menteşe tabanı'), 'yanda menteşe tabanı yok');

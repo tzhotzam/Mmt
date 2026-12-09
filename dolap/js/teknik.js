@@ -658,20 +658,19 @@ function delikYerleriSayfasi(x, proje) {
   const lejant = Object.entries(DELIK_TURU)
     .filter(([t]) => gs.some((g) => (g.p.delikler || []).some((d) => delikTuru(d) === t) || (g.p.kenarDelik || []).some((d) => d.tur === t)))
     .map(([t, v]) => `<span><svg viewBox="-6 -6 12 12" width="11" height="11">${delikIsareti(t, 0, 0, t === 'mentese' ? 5 : 4)}</svg> ${v.ad}</span>`).join('');
-  // Sayfadaki bütün parçalar aynı ölçekte: en büyüğü yarım sayfaya sığar.
-  const k = Math.min(0.3, ...gs.map((g) => Math.min(105 / g.p.boy, 58 / g.p.en)));
+  // Bütün parçalar aynı ölçekte: en büyüğü üçte bir sayfa eni, 34 mm boy.
+  const k = Math.min(0.3, ...gs.map((g) => Math.min(80 / g.p.boy, 34 / g.p.en)));
   const kartlar = gs.map((g) => {
     const ad = [...g.adlar].join(' / ');
     const oz = delikOzeti(g.p).map((o) => `${o.metin}: <b>${o.adet}</b>`).join(' · ');
     return `<figure class="mf-delik">${delikYerleriSvg(g.p, k)}<figcaption><b>${esc(g.nolar.join(', '))} · ${esc(ad)}</b>${g.nolar.length > 1 ? ` (${g.nolar.length} adet, aynı)` : ''}<br>${oz}</figcaption></figure>`;
   }).join('');
-  return `<div class="montaj mf-delik-sayfa">
-    <div class="tk-bas"><div><h1>M${x.no} · ${esc(x.m.ad)} · delik yerleri</h1>
-      <div>Ölçüler mm, parçanın sol alt köşesinden (0): alttaki sayılar soldan, soldaki sayılar alttan. Kalın kenar = bantlı kenar. Kenar delikleri kenardan içe çizgi. Parçalar aynı ölçekte (1:${Math.round(1 / k)}).</div></div>
-      <div class="tk-tarih">${esc(proje.ad || '')}<br>Montaj föyü</div></div>
-    <div class="mf-lejant">${lejant}</div>
+  // Montaj sayfasının boş kalan altına akar; sığmayan sonraki sayfaya geçer.
+  return `<section class="mf-delik-bolum">
+    <div class="mf-delik-bas"><h2>Delik yerleri · M${x.no} ${esc(x.m.ad)}</h2><div class="mf-lejant">${lejant}</div></div>
+    <p class="mf-delik-not">Ölçüler mm, parçanın sol alt köşesinden (0): alttaki sayılar soldan, soldaki sayılar alttan. Kalın kenar = bantlı kenar. Kenar delikleri kenardan içe çizgi. Parçalar aynı ölçekte (1:${Math.round(1 / k)}).</p>
     <div class="mf-delikler">${kartlar}</div>
-  </div>`;
+  </section>`;
 }
 
 /**
@@ -687,16 +686,21 @@ export function montajFoyuHtml(cozum, proje) {
       `<td>${p.malzeme === 'metal' ? 'hırdavat' : `${sayi(p.boy)} × ${sayi(p.en)} × ${p.kalinlik}`}</td><td>${esc(MALZEME_ADI[p.malzeme] || p.malzeme)}</td></tr>`).join('');
     const hird = hirdavatListesi({ parcalar: x.parcalar, moduller: [x] }, proje).map((h) => `<li>${esc(h.ad)}: <b>${h.adet}</b></li>`).join('');
     const adimlar = montajAdimlari(x, proje).map((s) => `<li>${esc(s)}</li>`).join('');
+    // Sayfalar dolap dolap akar (küçük dolaplar bir sayfaya iki tane sığar);
+    // dolabın üst bloğu bölünmez, delik çizimleri hemen altından devam eder.
     return `<div class="montaj">
-      <div class="tk-bas"><div><h1>M${no} · ${esc(m.ad)}</h1><div>${tur[m.tip]} · ${m.w} × ${m.h} × ${m.d} mm · duvar ${esc(m.duvar || 'A')}</div></div>
-        <div class="tk-tarih">${esc(proje.ad || '')}<br>Montaj föyü</div></div>
-      <div class="mf-govde"><div>
+      <div class="mf-ust">
+      <div class="mf-bas"><h1>M${no} · ${esc(m.ad)}</h1><span>${tur[m.tip]} · ${m.w} × ${m.h} × ${m.d} mm · duvar ${esc(m.duvar || 'A')}</span>
+        <span class="mf-proje">${esc(proje.ad || '')} · Montaj föyü</span></div>
+      <div class="mf-govde">
         <div class="mf-cizimler"><figure>${modulSemaSvg(x, 'on')}<figcaption>Önden (kapaklar kesik çizgi)</figcaption></figure>
           <figure>${modulSemaSvg(x, 'yan')}<figcaption>Yandan</figcaption></figure></div>
-        <div class="mf-alt"><div><h3>Montaj sırası</h3><ol>${adimlar}</ol></div>${hird ? `<div><h3>Hırdavat</h3><ul>${hird}</ul></div>` : ''}</div>
+        <div class="mf-alt"><h3>Montaj sırası</h3><ol>${adimlar}</ol>${hird ? `<h3>Hırdavat</h3><ul>${hird}</ul>` : ''}</div>
+        <table class="tk-tablo"><thead><tr><th>No</th><th>Parça</th><th>Net ölçü (mm)</th><th>Malzeme</th></tr></thead><tbody>${satir}</tbody></table>
       </div>
-      <table class="tk-tablo"><thead><tr><th>No</th><th>Parça</th><th>Net ölçü (mm)</th><th>Malzeme</th></tr></thead><tbody>${satir}</tbody></table></div>
-    </div>${delikYerleriSayfasi(x, proje)}`;
+      </div>
+      ${delikYerleriSayfasi(x, proje)}
+    </div>`;
   });
   return sayfalar.join('');
 }
