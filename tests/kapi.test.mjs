@@ -208,4 +208,30 @@ test('ayrı uygulama: manifest, simge, servis çalışanı, masaüstü menüsü'
   assert.ok(oku('desktop/main.cjs').includes('kapi/index.html'));
 });
 
+test('açılış: sürüm kurtarma, sürümlü modüller, açılış bekçisi', () => {
+  const html = oku('kapi/index.html');
+  const V = oku('sw.js').match(/const VERSION = '([^']+)'/)[1];
+  assert.ok(html.includes(`<meta name="app-version" content="${V}">`), 'kapi/index.html sürümü sw.js ile aynı değil');
+  assert.ok(html.includes(`var V = '${V}';`), 'kurtarma betiği sürümü eski');
+  assert.ok(html.includes(`src="js/kapi.js?v=${V}"`));
+  // kapi.js'in bütün yerel modülleri import map'te sürümlü adrese gider.
+  const harita = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+  const gorulen = new Set(), sira = ['kapi/js/kapi.js'];
+  while (sira.length) {
+    const f = sira.pop();
+    if (gorulen.has(f)) continue;
+    gorulen.add(f);
+    for (const m of oku(f).matchAll(/(?:import|export)[^'"]*?from\s*['"](\.[^'"]+)['"]|import\(\s*['"](\.[^'"]+)['"]\s*\)/g)) {
+      sira.push(path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1] || m[2])));
+    }
+  }
+  gorulen.delete('kapi/js/kapi.js');
+  for (const f of gorulen) {
+    const anahtar = f.startsWith('kapi/') ? `./${f.slice(5)}` : `../${f}`;
+    assert.equal(harita[anahtar], `${anahtar}?v=${V}`, `${f} import map'te sürümlü değil`);
+  }
+  assert.ok(html.indexOf('kapiUyari') < html.indexOf('type="module"'), 'açılış bekçisi modülden önce olmalı');
+  assert.ok(oku('kapi/js/kapi.js').includes('window.kapiBasladi = true'));
+});
+
 console.log(`\n${passed} test geçti${process.exitCode ? ' (hatalar var)' : ''}`);

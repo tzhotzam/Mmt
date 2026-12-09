@@ -614,6 +614,21 @@ if (baglanti) {
   $('#aktar').hidden = false;
   $('#proje-alt').textContent = 'Paylaşılan tasarım: seçimlerinizi yapıp geri gönderin';
 }
-hesapla();
-uc = await olustur($('#sahne-3d'));
-uc.guncelle(kapi);
+try {
+  hesapla();
+} catch (e) {
+  // Bozuk / uyumsuz kayıt: program açılsın, tasarım baştan.
+  console.error(e);
+  kapi = varsayilanKapi();
+  hesapla();
+  bildir('Kayıtlı tasarım açılamadı; yeni tasarım başlatıldı.');
+}
+window.kapiBasladi = true;
+try {
+  uc = await olustur($('#sahne-3d'));
+  uc.guncelle(kapi);
+} catch (e) {
+  console.error(e);
+  uc = null;
+  window.kapiUyari?.('3B görüntü açılamadı.', `Ölçü, iş emri ve fiyat yine çalışır. (Hata: ${e?.message || e})`);
+}

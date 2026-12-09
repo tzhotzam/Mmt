@@ -13,10 +13,37 @@
 <link rel="stylesheet" href="../dolap/tasarla.css">
 <link rel="stylesheet" href="kapi.css">
 <link rel="icon" href="assets/ikon-kapi-192.png">
+<meta name="app-version" content="2026-12-09-e">
+<script>
+// SÜRÜM KURTARMA (satır içi, modülsüz): yeni sürüm ilk açıldığında eski
+// önbelleği ve servis çalışanını temizleyip bir kez yeniler. Böylece yeni
+// sayfa eski js dosyalarıyla karışmaz.
+(function () {
+  var V = '2026-12-09-e';
+  try {
+    if (localStorage.getItem('kapi-surum') === V) return;
+    localStorage.setItem('kapi-surum', V);
+  } catch (e) { return; }
+  var isler = [];
+  if (window.caches) isler.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+  if (navigator.serviceWorker) isler.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+  if (!isler.length) return;
+  Promise.all(isler).catch(function () {}).then(function () { location.reload(); });
+})();
+</script>
+<!-- Modüller sürümlü adresten: tarayıcı eski kopyayı vermesin. -->
 <script type="importmap">
 { "imports": {
     "three": "../vendor/three/three.module.min.js",
-    "three/addons/": "../vendor/three/addons/"
+    "three/addons/": "../vendor/three/addons/",
+    "./js/kapi3d.js": "./js/kapi3d.js?v=2026-12-09-e",
+    "./js/kapiModel.js": "./js/kapiModel.js?v=2026-12-09-e",
+    "./js/isEmri.js": "./js/isEmri.js?v=2026-12-09-e",
+    "../dolap/js/gcode.js": "../dolap/js/gcode.js?v=2026-12-09-e",
+    "../dolap/js/dxf.js": "../dolap/js/dxf.js?v=2026-12-09-e",
+    "../dolap/js/kertme.js": "../dolap/js/kertme.js?v=2026-12-09-e",
+    "../dolap/js/yerlesim.js": "../dolap/js/yerlesim.js?v=2026-12-09-e",
+    "../dolap/js/islemler.js": "../dolap/js/islemler.js?v=2026-12-09-e"
 } }
 </script>
 </head>
@@ -81,6 +108,40 @@
 </dialog>
 
 <div id="bildirim" class="bildirim" role="status" aria-live="polite"></div>
-<script type="module" src="js/kapi.js"></script>
+<script>
+// AÇILIŞ BEKÇİSİ (modülsüz): program açılamazsa boş ekran yerine sebep ve
+// "Yenile" düğmesi. kapi.js açılınca window.kapiBasladi = true yapar.
+(function () {
+  var hatalar = [];
+  window.addEventListener('error', function (e) { hatalar.push(e.message || 'dosya yüklenemedi'); }, true);
+  window.addEventListener('unhandledrejection', function (e) { hatalar.push(String((e.reason && e.reason.message) || e.reason)); });
+  function yenile() {
+    var isler = [];
+    try { localStorage.removeItem('kapi-surum'); } catch (e) {}
+    if (window.caches) isler.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+    if (navigator.serviceWorker) isler.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+    Promise.all(isler).catch(function () {}).then(function () { location.replace(location.pathname + '?t=' + Date.now() + location.hash); });
+  }
+  window.kapiUyari = function (baslik, ayrinti) {
+    var kap = document.getElementById('sahne-3d');
+    if (!kap) return;
+    kap.innerHTML = '';
+    var d = document.createElement('div');
+    d.className = 'bos acilis-uyari';
+    var b = document.createElement('b'); b.textContent = baslik; d.appendChild(b);
+    if (ayrinti) { var p = document.createElement('p'); p.textContent = ayrinti; d.appendChild(p); }
+    var btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Yenile'; btn.onclick = yenile; d.appendChild(btn);
+    kap.appendChild(d);
+  };
+  setTimeout(function () {
+    if (window.kapiBasladi) return;
+    var eski = !(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'));
+    window.kapiUyari('Sayfa tam açılamadı.',
+      eski ? 'Tarayıcınız eski. Chrome ya da Edge\'i güncelleyip tekrar açın.'
+           : 'Yenile düğmesine basın. Düzelmezse Ctrl + F5. ' + (hatalar.length ? '(Hata: ' + hatalar.slice(0, 2).join(' · ') + ')' : ''));
+  }, 10000);
+})();
+</script>
+<script type="module" src="js/kapi.js?v=2026-12-09-e"></script>
 </body>
 </html>

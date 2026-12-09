@@ -17,11 +17,23 @@ async function yukle() {
 }
 
 export async function olustur(kap) {
+  const bos = { guncelle() {}, ac() {}, odakla() {}, goruntu() { return null; } };
+  const uyar = (baslik, ayrinti) => {
+    if (window.kapiUyari) window.kapiUyari(baslik, ayrinti);
+    else kap.innerHTML = `<p class="bos">${baslik} ${ayrinti}</p>`;
+  };
   if (!(await yukle())) {
-    kap.innerHTML = '<p class="bos">3B önizleme açılamadı (WebGL yok).</p>';
-    return { guncelle() {}, ac() {}, odakla() {}, goruntu() { return null; } };
+    uyar('3B görüntü açılamadı.', 'Tarayıcı eski olabilir: Chrome ya da Edge\'i güncelleyin. Ölçü, iş emri ve fiyat yine çalışır.');
+    return bos;
   }
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+  } catch {
+    uyar('3B görüntü bu bilgisayarda açılamadı.',
+      'Ekran kartı hızlandırması kapalı olabilir. Chrome / Edge: Ayarlar → Sistem → "Grafik hızlandırmayı kullan" açık olsun, tarayıcıyı kapatıp açın. Ölçü, iş emri ve fiyat yine çalışır.');
+    return bos;
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
