@@ -3,6 +3,8 @@
 
 import { CNC_VARSAYILAN } from './gcode.js';
 import { KAPAK_DESEN_VARSAYILAN } from './kapaklar.js';
+import { RAY_VARSAYILAN, raySistemi } from './raylar.js';
+import { ISLEM_VARSAYILAN } from './islemler.js';
 
 /** Hırdavat delme ölçüleri. Üretici kataloğuna göre değiştirilebilir. */
 let sayac = 0;
@@ -135,11 +137,16 @@ export function varsayilanProje() {
     bant: { kalinlik: 0.8, kesimdenDus: true },
     baglanti: 'minifix',           // minifix | kavela | minifix+kavela | vida
     kapakBosluk: 3,
+    islem: JSON.parse(JSON.stringify(ISLEM_VARSAYILAN)),   // yüzey işlemleri (islemler.js)
+    ray: { ...RAY_VARSAYILAN },
+    etiket: { sablon: 'a4', kod: 'qr' },   // parça etiketi: a4 | rulo; qr | barkod | ikisi       // çekmece ray sistemi (raylar.js) ve ray delikleri
     kulp: { model: 'cubuk', aralik: 128, renk: 'inox' },   // kulplar.js: cubuk | dugme | profil | gola | basac | yok
     // Kapak modeli (ön yüz frezesi), kapaklar.js: duz | cerceve | klasik | hat | yatay | dikey
     kapakDesen: { ...KAPAK_DESEN_VARSAYILAN },
     ayakYukseklik: 100,
     baza: true,
+    tac: { var: false, h: 60 },         // üst ve boy dolabın üstünde taç (kapak malzemesi)
+    isikBandi: { var: false, h: 40 },   // üst dolabın altında ışık bandı (LED'i gizler)
     ustAltKot: 1450,                // üst dolapların yerden alt kotu
     tezgah: true,
     tezgahRenk: '',                 // boş = gri; Technotop / Neotop dekoru seçilebilir
@@ -149,7 +156,7 @@ export function varsayilanProje() {
     fiyat: {
       levha: 1650, kapakLevha: 2400, arkalikLevha: 650, bantMetre: 9, camM2: 650, aluminyumM2: 3200,
       // Hırdavat birim fiyatları (₺). Ray: çift fiyatı.
-      hirdavat: { minifix: 4, kavela: 0.5, vida: 1.5, mentese: 55, rafPimi: 1, kulp: 75, ayak: 15, aski: 40, tepsi: 450, ray: 260, boru: 120, boruTutucu: 15, kulpDugme: 45, kulpProfil: 350, gola: 420, basac: 85 },
+      hirdavat: { minifix: 4, kavela: 0.5, vida: 1.5, mentese: 55, rafPimi: 1, kulp: 75, ayak: 15, aski: 40, tepsi: 450, ray: 260, rayGizli: 950, rayMetal: 2600, boru: 120, boruTutucu: 15, kulpDugme: 45, kulpProfil: 350, gola: 420, basac: 85 },
       // Sarf ve fason
       tutkalKg: 180, tutkalGrBantM: 5, tutkalGrKavela: 2,   // bant tutkalı g/m, kavela tutkalı g/adet
       montajVidasi: 0.4,                                    // ₺/adet; %10 fire eklenir
@@ -188,6 +195,9 @@ export function modul(tip, ozel = {}) {
     kapakRenk: '',                 // boş = projenin kapak rengi
     kulpModel: '',                 // boş = projenin kulpu
     kapakDesen: '',                // boş = projenin kapak modeli
+    ray: '',                       // boş = projenin ray sistemi
+    led: false,                    // üst: alt tablanın altında LED kanalı
+    kabloDelik: 0,                 // kablo deliği çapı (0 = yok)
     cam: 'yok',                    // yok | cerceve (MDF + cam, CNC) | aluminyum (hazır)
     altTur: 'normal',              // alt: normal | evye | firin | bulasik | bulasikSolo | camasir
     boyTur: 'normal',              // boy: normal | firin | buzdolabi
@@ -274,8 +284,14 @@ export function dogrula(proje) {
     if (m.tip === 'boy' && (m.boyTur || 'normal') === 'normal' && (m.sabitRaf < 300 || m.sabitRaf > m.h - 300)) {
       uyarilar.push(`${ad}: sabit raf yüksekliği gövdenin içinde kalmalı (300…${m.h - 300}).`);
     }
-    if ((kapakTuru(m) === 'cekmece' || bolumler(m).includes('cekmece')) && m.d - proje.malzeme.arkalik.kalinlik < 290) {
-      uyarilar.push(`${ad}: çekmece rayı için derinlik yetmiyor (en az 300 mm).`);
+    if (m.tip === 'alt' && (kapakTuru(m) === 'cekmece' || bolumler(m).includes('cekmece'))) {
+      const rs = raySistemi(m, proje);
+      const ic = m.d - proje.malzeme.arkalik.kalinlik;
+      const enKisa = Math.min(...rs.boylar) + rs.derinlikPay;
+      if (ic < enKisa) uyarilar.push(`${ad}: ${rs.kisa} için derinlik yetmiyor (iç derinlik en az ${enKisa} mm).`);
+      if (rs.aile === 'gizli' && t > rs.yanKalinlik) {
+        uyarilar.push(`${ad}: gizli ray ${rs.yanKalinlik} mm çekmece yanı ister; ${t} mm gövdeyle kutu içi ${2 * (t - rs.yanKalinlik)} mm daralır, rayın uygunluğunu kontrol edin.`);
+      }
     }
   }
   return uyarilar;

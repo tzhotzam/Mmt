@@ -15,11 +15,13 @@
 //   ON_CEP_Z4             shaker cebi (kapalı kontur, içi boşaltılır)
 //   ON_V_Z3               V kanal (yol üzerinde)
 //   ON_PROFIL_Z6          klasik profil bıçağı (yol üzerinde)
+//   ON_KANAL_Z8           düz kanal (LED), genişliğiyle kapalı kontur
+// Baca / kablo deliği ve tesisat oyuğu arka yüz DXF'inde KESIM içinde iç kontur.
 
 import { levhaNoktasi } from './yerlesim.js';
 import { kesimKonturu } from './kertme.js';
 
-const RENK = { mentese: 4, minifix: 30, raf: 5, kavela: 3, kulp: 6, vida: 6 };
+const RENK = { mentese: 4, minifix: 30, raf: 5, kavela: 3, kulp: 6, vida: 6, ray: 140 };
 
 export function delikKatmani(d) {
   return d.derinlik === 'gecer' ? `DELIK_D${d.cap}_GECER` : `DELIK_D${d.cap}_Z${d.derinlik}`;
@@ -62,7 +64,8 @@ export function onYuzVar(levha) {
 
 /** Ön yüz katmanı adı. */
 export function frezeKatmani(f) {
-  return f.tur === 'cep' ? `ON_CEP_Z${f.derinlik}` : `ON_${f.takim === 'profil' ? 'PROFIL' : 'V'}_Z${f.derinlik}`;
+  if (f.tur === 'cep') return `ON_CEP_Z${f.derinlik}`;
+  return `ON_${f.takim === 'profil' ? 'PROFIL' : f.takim === 'duz' ? 'KANAL' : 'V'}_Z${f.derinlik}`;
 }
 
 function levhaCiz(b, levha, ox, oy, opts) {
@@ -90,6 +93,11 @@ function levhaCiz(b, levha, ox, oy, opts) {
       .map(([px, py]) => nokta(px - p.dx, py - p.dy));
     if (p.lamba) b.cizgi(dikdortgen(p.lamba), b.kat(`CEP_Z${p.lamba.derinlik}`, 5), true);
     if (p.pencere) b.cizgi(dikdortgen(p.pencere), b.kat('KESIM', 1), true);
+    // Yüzey işlemleri: boydan oyuk (iç kontur, KESIM katmanında).
+    for (const o of p.oyuklar || []) {
+      if (o.tip === 'daire') { const [x, y] = nokta(o.x - p.dx, o.y - p.dy); b.daire(x, y, o.r, b.kat('KESIM', 1)); }
+      else b.cizgi(dikdortgen(o), b.kat('KESIM', 1), true);
+    }
     for (const k of p.kenarDelik) {
       const L = 15;
       let a, c;
@@ -97,7 +105,7 @@ function levhaCiz(b, levha, ox, oy, opts) {
       else if (k.kenar === 'x1') { a = [p.kesimBoy, k.konum - p.dy]; c = [p.kesimBoy - L, k.konum - p.dy]; }
       else if (k.kenar === 'y0') { a = [k.konum - p.dx, 0]; c = [k.konum - p.dx, L]; }
       else { a = [k.konum - p.dx, p.kesimEn]; c = [k.konum - p.dx, p.kesimEn - L]; }
-      b.cizgi([nokta(...a), nokta(...c)], b.kat('KENAR_DELIK', 6), false);
+      b.cizgi([nokta(...a), nokta(...c)], b.kat(opts.kenarDetay ? `KENAR_D${k.cap}_Z${k.derinlik}` : 'KENAR_DELIK', 6), false);
     }
     if (opts.etiket !== false) {
       const h = Math.max(8, Math.min(30, Math.min(yer.w, yer.h) / 6));
@@ -113,9 +121,17 @@ function onYuzCiz(b, levha, ox, oy, opts) {
     const nk = (px, py) => { const [sx, sy] = levhaNoktasi(yer, p, px, py); return [ox + sx, oy + levha.h - sy]; };
     b.cizgi(kesimKonturu(p).map(([px, py]) => nk(px, py)), b.kat('PARCA_SINIRI', 8), true);
     for (const f of p.frezeler || []) {
-      const kat = b.kat(frezeKatmani(f), f.tur === 'cep' ? 5 : f.takim === 'profil' ? 30 : 3);
+      const kat = b.kat(frezeKatmani(f), f.tur === 'cep' ? 5 : f.takim === 'profil' ? 30 : f.takim === 'duz' ? 140 : 3);
       if (f.tur === 'cep') {
         b.cizgi([[f.x0, f.y0], [f.x1, f.y0], [f.x1, f.y1], [f.x0, f.y1]].map(([x, y]) => nk(x - p.dx, y - p.dy)), kat, true);
+      } else if (f.takim === 'duz' && f.en) {
+        // Düz kanal: genişliğiyle dikdörtgen (içi boşaltılır).
+        const [a, c] = [f.noktalar[0], f.noktalar[f.noktalar.length - 1]];
+        const yatay = Math.abs(c[1] - a[1]) < Math.abs(c[0] - a[0]);
+        const e = f.en / 2;
+        const k4 = yatay ? [[a[0], a[1] - e], [c[0], c[1] - e], [c[0], c[1] + e], [a[0], a[1] + e]]
+          : [[a[0] - e, a[1]], [a[0] + e, a[1]], [c[0] + e, c[1]], [c[0] - e, c[1]]];
+        b.cizgi(k4.map(([x, y]) => nk(x - p.dx, y - p.dy)), kat, true);
       } else {
         b.cizgi(f.noktalar.map(([x, y]) => nk(x - p.dx, y - p.dy)), kat, f.kapali);
       }
@@ -152,4 +168,59 @@ function ascii(s) {
   return String(s).replace(/[çÇğĞıİöÖşŞüÜ]/g, (c) => ({
     ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U',
   })[c]);
+}
+
+/**
+ * Tek parçanın DXF'i (delik makinesi / parça bazlı CNC). Sıfır parçanın
+ * sol-alt köşesi, delinen yüz yukarı. Kenar delikleri çap ve derinlikle
+ * ayrı katmanda: KENAR_D8_Z34. yuz: 'on' ise ters yüz (ön yüz) işleri.
+ */
+export function parcaDxf(p, opts = {}) {
+  const lv = { w: p.kesimBoy, h: p.kesimEn, yerlesim: [{ x: 0, y: 0, w: p.kesimBoy, h: p.kesimEn, dondu: false, parca: p }] };
+  return levhaDxf(lv, { levhaSiniri: false, kenarDetay: true, ...opts });
+}
+
+/**
+ * Üretime gönder: her levha parçası için ayrı DXF (+ ters yüz işi varsa
+ * "_ON_YUZ.dxf") ve parça listesi (CSV). Zip'e konacak dosyalar.
+ * @returns {Array<{ad:string, veri:string}>}
+ */
+export function parcaDosyalari(parcalar, proje) {
+  const sade = (t) => ascii(String(t)).replace(/[^A-Za-z0-9._-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+  const dosyalar = [];
+  const satir = [['No', 'Parça', 'Kesim boy', 'Kesim en', 'Kalınlık', 'Malzeme', 'Delinen yüz', 'Yüz delik', 'Kenar delik', 'Dosya', 'Ön yüz dosyası'].join(';')];
+  const say = (v) => String(v).replace('.', ',');
+  for (const p of parcalar) {
+    if (!['govde', 'kapak', 'arkalik'].includes(p.malzeme)) continue;
+    const ad = `${sade(p.no)}_${sade(p.ad)}`;
+    dosyalar.push({ ad: `${ad}.dxf`, veri: parcaDxf(p) });
+    let on = '';
+    if (p.frezeler?.length) {
+      on = `${ad}_ON_YUZ.dxf`;
+      dosyalar.push({ ad: on, veri: parcaDxf(p, { yuz: 'on' }) });
+    }
+    satir.push([p.no, p.ad, say(p.kesimBoy), say(p.kesimEn), say(p.kalinlik), p.malzeme, p.yuz, p.delikler.length, p.kenarDelik.length, `${ad}.dxf`, on]
+      .map((v) => (/[;"]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v)).join(';'));
+  }
+  dosyalar.unshift({ ad: '00_PARCA_LISTESI.csv', veri: '\ufeff' + satir.join('\r\n') + '\r\n' });
+  dosyalar.unshift({
+    ad: '00_OKU.txt',
+    veri: [
+      `${proje?.ad || 'Proje'} - parca bazli DXF (delik makinesi / parca CNC)`,
+      '',
+      'Her parca ayri dosya. Sifir: parcanin sol-alt kosesi, birim mm.',
+      'Parca DELINEN YUZ yukari bakacak sekilde cizilmistir (00_PARCA_LISTESI.csv: Delinen yuz).',
+      'Katmanlar:',
+      '  KESIM               parca konturu (ebatli parcada bilgi amacli) ve ic oyuklar',
+      '  DELIK_D35_Z13       yuz deligi: cap 35, derinlik 13 (her cap/derinlik ayri)',
+      '  DELIK_D5_GECER      boydan delik',
+      '  KENAR_D8_Z34        kenar deligi: cap 8, derinlik 34 (cizgi kenardan iceri)',
+      '  CEP_Z8              cep (cam lambasi)',
+      '  ON_*                *_ON_YUZ.dxf: ters yuz isleri (kapak deseni, LED kanali)',
+      '',
+      'Delik makinenizin programi DXF katmanindan islem atayabiliyorsa dogrudan alin;',
+      'olcu ve deliklerini ilk parcada deneyip kontrol edin.',
+    ].join('\r\n'),
+  });
+  return dosyalar;
 }

@@ -19,9 +19,9 @@ import { yerlestir, mekanNotlari } from './mekan.js';
 import { kertUygula } from './kertme.js';
 import { kulpAyari } from './kulplar.js';
 import { desenAyari, desenKoy } from './kapaklar.js';
+import { islemleriUygula } from './islemler.js';
+import { raySistemi, rayBoyu as sistemRayBoyu, kutuOlculeri, rayDelikleri } from './raylar.js';
 
-const RAY_BOSLUK = 13;                       // bilyalı ray, her yanda
-const RAY_BOYLARI = [600, 550, 500, 450, 400, 350, 300, 250];
 const KUSAK = 100;                            // alt dolap üst kuşak eni
 
 /**
@@ -89,8 +89,8 @@ export function menteseSayisi(h) {
   return 5;
 }
 
-export function rayBoyu(icDerinlik) {
-  return RAY_BOYLARI.find((r) => r <= icDerinlik - 10) ?? 0;
+export function rayBoyu(icDerinlik, sistem = 'bilyali') {
+  return sistemRayBoyu(icDerinlik, sistem);
 }
 
 // ----------------------------------------------------------------------------
@@ -510,6 +510,17 @@ function modulParcalari(m0, proje, hir, konum = {}) {
     cihazlar.push({ tip: 'gola', x: 0, y: H - 30, w: W, h: 30, d: D, renk: ku.renk });
   }
 
+  // Taç (üst ve boy dolabın üstünde) ve ışık bandı (üst dolabın altında):
+  // kapak malzemesinden, kapakla aynı yüzde.
+  if (proje.tac?.var && (m.tip === 'ust' || m.tip === 'boy') && proje.tac.h > 0) {
+    ekle(parca('Taç', 'tac', 'kapak', tk, W, proje.tac.h, { x0: false, x1: false, y0: true, y1: true }, 'Fark etmez',
+      { x: 0, y: H, z: D, sx: W, sy: proje.tac.h, sz: tk }));
+  }
+  if (proje.isikBandi?.var && m.tip === 'ust' && proje.isikBandi.h > 0) {
+    ekle(parca('Işık bandı', 'tac', 'kapak', tk, W, proje.isikBandi.h, { x0: false, x1: false, y0: true, y1: true }, 'Fark etmez',
+      { x: 0, y: -proje.isikBandi.h, z: D, sx: W, sy: proje.isikBandi.h, sz: tk }));
+  }
+  islemleriUygula(parcalar, m, proje, konum, yKaydir);
   if (yKaydir) for (const p of parcalar) p.kutu.y += yKaydir;
   // Kolon kertmesi: kolonun içine giren parçalar oyulur, kısalır ya da bölünür.
   if (konum.kertikler?.length) {
@@ -531,10 +542,13 @@ function modulParcalari(m0, proje, hir, konum = {}) {
   function cekmeceler(b) {
     const n = Math.max(1, Math.min(6, Math.round(m.cekmeceSayisi || 1)));
     const fh = (H - n * g) / n;
-    const L = rayBoyu(Dg);
-    const Bw = b.xb - b.xa - 2 * RAY_BOSLUK;
+    const rs = raySistemi(m0, proje);
+    const L = rayBoyu(Dg, rs.kod);
+    const LW = b.xb - b.xa;
     const bh = yuvarla(Math.max(60, Math.min(300, fh - 50)));
     const ek = nb > 1 ? ` (${b.i + 1}. bölüm)` : '';
+    const ust = () => ({ x0: false, x1: false, y0: false, y1: true });
+    const bantsiz = () => ({ x0: false, x1: false, y0: false, y1: false });
     for (let i = 0; i < n; i++) {
       const y0 = i * (fh + g);
       const fw = yuvarla(b.onX1 - b.onX0);
@@ -548,21 +562,56 @@ function modulParcalari(m0, proje, hir, konum = {}) {
       if (ku.model !== 'yok' && ku.model !== 'gola' && !(ku.model === 'cubuk' && fw < ku.aralik + 40)) {
         kulpKoy(on, [fw / 2, fh / 2], 'x', (x, y) => [x, y], 'ust', fw);
       }
-      if (!L || Bw < 2 * t + 60) continue;
-      const by = Math.max(t + 15, y0 + (fh - bh) / 2);
-      const kx = b.xa + RAY_BOSLUK;
-      const ust = { x0: false, x1: false, y0: false, y1: true };
-      for (const [ad, x] of [['sol', kx], ['sağ', b.xb - RAY_BOSLUK - t]]) {
-        ekle(parca(`Çekmece ${i + 1}${ek} yan ${ad}`, 'cekmeceYan', 'govde', t, L, bh, { ...ust }, 'Fark etmez',
-          { x, y: by, z: D - L, sx: t, sy: bh, sz: L })).hareket = hareket;
+      if (!L) continue;
+      const kt = kutuOlculeri(rs, LW, L, rs.aile === 'metal' ? fh : bh, { t, ta });
+      if (rs.aile === 'metal' ? kt.taban.en < 60 : kt.dis < 2 * t + 60) continue;
+      const by = Math.max(t + 15, y0 + (fh - kt.yanH) / 2);
+      const z0 = D - kt.boy;
+      const ad = (s) => `Çekmece ${i + 1}${ek} ${s}`;
+      let taban;
+      if (rs.aile === 'metal') {
+        // Metal yanlar hırdavattır (kesilmez, 3B'de görünür); levhadan taban + arka.
+        for (const [yon, x] of [['sol', b.xa + 5], ['sağ', b.xb - 5 - 16]]) {
+          ekle(parca(ad(`metal yan ${yon}`), 'cekmeceMetal', 'metal', 16, kt.boy, kt.yanH, bantsiz(), '—',
+            { x, y: by, z: z0, sx: 16, sy: kt.yanH, sz: kt.boy })).hareket = hareket;
+        }
+        const tb = kt.taban, ar = kt.arka;
+        const tz = D - 2 - tb.boy;
+        taban = ekle(parca(ad('taban'), 'cekmeceTaban', 'govde', tb.kalinlik, tb.en, tb.boy, bantsiz(), '—',
+          { x: b.xa + (LW - tb.en) / 2, y: by, z: tz, sx: tb.en, sy: tb.kalinlik, sz: tb.boy }));
+        ekle(parca(ad('arka'), 'cekmeceAyna', 'govde', ar.kalinlik, ar.en, ar.h, ust(), 'Fark etmez',
+          { x: b.xa + (LW - ar.en) / 2, y: by + tb.kalinlik, z: tz, sx: ar.en, sy: ar.h, sz: ar.kalinlik })).hareket = hareket;
+      } else {
+        const kx = b.xa + (LW - kt.dis) / 2;
+        for (const [yon, x] of [['sol', kx], ['sağ', kx + kt.dis - t]]) {
+          ekle(parca(ad(`yan ${yon}`), 'cekmeceYan', 'govde', t, kt.yan.boy, kt.yan.h, ust(), 'Fark etmez',
+            { x, y: by, z: z0, sx: t, sy: kt.yan.h, sz: kt.yan.boy })).hareket = hareket;
+        }
+        const tb = kt.taban;
+        const aynaY = tb.yukari > 0 ? by + tb.yukari + tb.kalinlik : by;
+        for (const [yon, z] of [['ön', D - t], ['arka', z0]]) {
+          ekle(parca(ad(`${yon} ayna`), 'cekmeceAyna', 'govde', t, kt.ayna.en, kt.ayna.h, ust(), 'Fark etmez',
+            { x: kx + t, y: aynaY, z, sx: kt.ayna.en, sy: kt.ayna.h, sz: t })).hareket = hareket;
+        }
+        taban = tb.yukari > 0
+          ? ekle(parca(ad('taban'), 'cekmeceTaban', 'govde', tb.kalinlik, tb.en, tb.boy, bantsiz(), 'Fark etmez',
+            { x: kx + t, y: by + tb.yukari, z: z0 + t, sx: tb.en, sy: tb.kalinlik, sz: tb.boy }))
+          : ekle(parca(ad('taban'), 'cekmeceTaban', 'arkalik', ta, tb.en, tb.boy, bantsiz(), '—',
+            { x: kx, y: by - ta, z: z0, sx: tb.en, sy: ta, sz: tb.boy }));
       }
-      for (const [ad, z] of [['ön', D - t], ['arka', D - L]]) {
-        ekle(parca(`Çekmece ${i + 1}${ek} ${ad} ayna`, 'cekmeceAyna', 'govde', t, Bw - 2 * t, bh, { ...ust }, 'Fark etmez',
-          { x: kx + t, y: by, z, sx: Bw - 2 * t, sy: bh, sz: t })).hareket = hareket;
+      taban.hareket = hareket;
+      taban.ray = { sistem: rs.kod, L, harf: kt.harf || '' };
+      // Ray vida delikleri: bölümün iki duvarında, önden 37 mm ve arkada.
+      if (proje.ray?.delik !== false) {
+        const hy = rs.delikY === 'orta' ? by + kt.yanH / 2 : by + rs.delikY;
+        for (const dk of [b.sol, b.sag]) {
+          for (const onden of rayDelikleri(L)) {
+            const n2 = dikNokta(dk, hy, Dg - onden);
+            const d = delik(n2.x, n2.y, 5, dk.dikme ? 'gecer' : 10, 'ray');
+            if (!dk.delikler.some((x) => x.x === d.x && x.y === d.y && x.cap === d.cap)) dk.delikler.push(d);
+          }
+        }
       }
-      ekle(parca(`Çekmece ${i + 1}${ek} taban`, 'cekmeceTaban', 'arkalik', ta, Bw, L,
-        { x0: false, x1: false, y0: false, y1: false }, '—',
-        { x: kx, y: by - ta, z: D - L, sx: Bw, sy: ta, sz: L })).hareket = hareket;
     }
   }
 }

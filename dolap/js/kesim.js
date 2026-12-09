@@ -1,14 +1,15 @@
 // Kesim listesi, levha planı, hırdavat listesi ve maliyet.
 
 import { HIRDAVAT } from './model.js';
-import { bantUzunlugu, rayBoyu } from './govde.js';
+import { bantUzunlugu } from './govde.js';
+import { RAY_SISTEMLERI, rayAdi } from './raylar.js';
 import { yerlestirLevha } from './yerlesim.js';
 import { renkAdi } from './renkler.js';
 import { kulpAdi, KULP_MODELLERI } from './kulplar.js';
 import { KAPAK_MODELLERI } from './kapaklar.js';
 import { CAM_TURU, makineMi, evyeMi, dolguMu } from './model.js';
 
-export const MALZEME_ADI = { govde: 'Gövde', kapak: 'Kapak', arkalik: 'Arkalık', cam: 'Cam', aluminyum: 'Alüminyum' };
+export const MALZEME_ADI = { govde: 'Gövde', kapak: 'Kapak', arkalik: 'Arkalık', cam: 'Cam', aluminyum: 'Alüminyum', metal: 'Metal (hırdavat)' };
 const LEVHALIK = new Set(['govde', 'kapak', 'arkalik']);
 
 /**
@@ -200,10 +201,13 @@ export function hirdavatListesi(cozum, proje, hir = HIRDAVAT) {
       say.boruTutucu = (say.boruTutucu || 0) + 2;
     }
     if (evyeMi(m)) say.tepsi = (say.tepsi || 0) + 1;
-    const taban = parcalar.filter((p) => p.grup === 'cekmeceTaban').length;
-    if (taban) {
-      const L = rayBoyu(m.d - proje.malzeme.arkalik.kalinlik);
-      raylar.set(L, (raylar.get(L) || 0) + taban);
+    for (const p of parcalar) {
+      if (!p.ray) continue;
+      const rs = RAY_SISTEMLERI[p.ray.sistem] || RAY_SISTEMLERI.bilyali;
+      const ad = rayAdi(rs, p.ray.L, p.ray.harf);
+      const v = raylar.get(ad) || { adet: 0, anahtar: rs.fiyat, L: p.ray.L };
+      v.adet++;
+      raylar.set(ad, v);
     }
   }
   const liste = [
@@ -218,7 +222,7 @@ export function hirdavatListesi(cozum, proje, hir = HIRDAVAT) {
     ['Askı borusu (m)', Math.ceil((say.boruMm || 0) / 100) / 10, 'boru'],
     ['Askı borusu tutucu', say.boruTutucu || 0, 'boruTutucu'],
   ];
-  for (const [L, n] of [...raylar].sort((a, b) => b[0] - a[0])) liste.push([`Çekmece rayı ${L} mm (çift)`, n, 'ray']);
+  for (const [ad, v] of [...raylar].sort((a, b) => b[1].L - a[1].L)) liste.push([ad, v.adet, v.anahtar]);
   for (const [ad, v] of kulplar) liste.push([ad, v.metre ? Math.ceil(v.adet * 10) / 10 : v.adet, v.anahtar]);
   const bf = proje.fiyat?.hirdavat || {};
   return liste.filter(([, n]) => n > 0).map(([ad, adet, anahtar]) => ({ ad, adet, anahtar, birim: bf[anahtar] ?? 0, tutar: adet * (bf[anahtar] ?? 0) }));
@@ -273,7 +277,7 @@ export function maliyet(cozum, plan, proje) {
     kalemler.push({ ad: `Kapak ${f.kapakIslem === 'lake' ? 'lake boya' : 'membran'} (fason)`, miktar: `${sayiYaz(m2)} m²`, tutar: Math.round(m2 * (bf || 0)) });
   }
   // Desenli kapak frezesi (shaker, klasik, çizgili): frezeli kapakların m²'si.
-  const frezeli = cozum.parcalar.filter((p) => p.frezeler?.length);
+  const frezeli = cozum.parcalar.filter((p) => p.desen && p.frezeler?.length);
   if (frezeli.length) {
     const m2 = frezeli.reduce((a, p) => a + (p.boy * p.en) / 1e6, 0);
     kalemler.push({ ad: `Kapak frezesi (${frezeli.length} ön yüz)`, miktar: `${sayiYaz(m2)} m²`, tutar: Math.round(m2 * (f.kapakFrezeM2 ?? 0)) });
@@ -296,7 +300,7 @@ export function sarfHesapla(cozum, proje) {
   const h = Object.fromEntries(hirdavatListesi(cozum, proje).map((x) => [x.anahtar, x.adet]));
   const tutkalGr = bantM * (f.tutkalGrBantM ?? 5) + (h.kavela || 0) * (f.tutkalGrKavela ?? 2);
   // Menteşe 4 (çanak 2 + taban 2), ray çifti 8, askı takımı 4, boru tutucu 2.
-  const ham = (h.mentese || 0) * 4 + (h.ray || 0) * 8 + (h.aski || 0) * 4 + (h.boruTutucu || 0) * 2;
+  const ham = (h.mentese || 0) * 4 + ((h.ray || 0) + (h.rayGizli || 0) + (h.rayMetal || 0)) * 8 + (h.aski || 0) * 4 + (h.boruTutucu || 0) * 2;
   return { tutkalGr, vida: Math.ceil(ham * 1.1) };
 }
 

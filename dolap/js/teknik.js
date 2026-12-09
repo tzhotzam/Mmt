@@ -5,7 +5,10 @@
 import { siralar, tezgahVar } from './mekan.js';
 import { makineMi } from './model.js';
 import { renkAdi } from './renkler.js';
-import { MALZEME_ADI } from './kesim.js';
+import { MALZEME_ADI, hirdavatListesi } from './kesim.js';
+import { RAY_SISTEMLERI } from './raylar.js';
+import { qrSvg } from './qr.js';
+import { kesimKonturu } from './kertme.js';
 
 const LEVHALIK = new Set(['govde', 'kapak', 'arkalik']);
 
@@ -252,26 +255,93 @@ export function barkodSvg(metin, { yukseklik = 40, dar = 1.4, oran = 2.5 } = {})
 }
 
 /**
- * Yazdırılacak parça etiketleri (A4'e 3 × 8 etiket). Her levha parçası için
- * bir etiket: numara, modül, ölçü, bant, delinen yüz, renk.
+ * Parçanın küçük şeması (etiket için): kesim konturu, bantlı kenarlar kalın,
+ * delikler nokta, oyuklar boş, ters yüz işi kesik. Delinen yüz yukarıdan.
+ */
+export function parcaSemaSvg(p, { en = 120, boy = 60 } = {}) {
+  const pad = 4;
+  const s = Math.min((en - 2 * pad) / p.kesimBoy, (boy - 2 * pad) / p.kesimEn);
+  const W = p.kesimBoy * s, H = p.kesimEn * s;
+  const ox = (en - W) / 2, oy = (boy - H) / 2;
+  const X = (x) => (ox + x * s).toFixed(1), Y = (y) => (oy + H - y * s).toFixed(1);
+  const k = kesimKonturu(p).map(([x, y]) => `${X(x)},${Y(y)}`).join(' ');
+  let g = `<polygon points="${k}" fill="#fff" stroke="#000" stroke-width="0.8"/>`;
+  const b = p.bant;
+  const kenar = (x1, y1, x2, y2) => `<line x1="${X(x1)}" y1="${Y(y1)}" x2="${X(x2)}" y2="${Y(y2)}" stroke="#000" stroke-width="3"/>`;
+  if (b.y0) g += kenar(0, 0, p.kesimBoy, 0);
+  if (b.y1) g += kenar(0, p.kesimEn, p.kesimBoy, p.kesimEn);
+  if (b.x0) g += kenar(0, 0, 0, p.kesimEn);
+  if (b.x1) g += kenar(p.kesimBoy, 0, p.kesimBoy, p.kesimEn);
+  for (const o of p.oyuklar || []) {
+    g += o.tip === 'daire'
+      ? `<circle cx="${X(o.x - p.dx)}" cy="${Y(o.y - p.dy)}" r="${(o.r * s).toFixed(1)}" fill="#fff" stroke="#000" stroke-width="0.6"/>`
+      : `<rect x="${X(o.x0 - p.dx)}" y="${Y(o.y1 - p.dy)}" width="${((o.x1 - o.x0) * s).toFixed(1)}" height="${((o.y1 - o.y0) * s).toFixed(1)}" fill="#fff" stroke="#000" stroke-width="0.6"/>`;
+  }
+  if (p.pencere) {
+    const r = p.pencere;
+    g += `<rect x="${X(r.x0 - p.dx)}" y="${Y(r.y1 - p.dy)}" width="${((r.x1 - r.x0) * s).toFixed(1)}" height="${((r.y1 - r.y0) * s).toFixed(1)}" fill="#fff" stroke="#000" stroke-width="0.6"/>`;
+  }
+  for (const f of p.frezeler || []) {
+    const nn = f.tur === 'cep' ? [[f.x0, f.y0], [f.x1, f.y0], [f.x1, f.y1], [f.x0, f.y1], [f.x0, f.y0]] : f.noktalar;
+    const pts = nn.map(([x, y]) => `${X(Math.max(0, Math.min(p.boy, x)) - p.dx)},${Y(Math.max(0, Math.min(p.en, y)) - p.dy)}`).join(' ');
+    g += `<polyline points="${pts}" fill="none" stroke="#555" stroke-width="0.7" stroke-dasharray="2 1.5"/>`;
+  }
+  for (const d of p.delikler) {
+    g += `<circle cx="${X(d.x - p.dx)}" cy="${Y(d.y - p.dy)}" r="${Math.max(0.8, (d.cap / 2) * s).toFixed(1)}" fill="#000"/>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${en} ${boy}" class="et-sema">${g}</svg>`;
+}
+
+/** Etiketteki QR'ın içeriği: proje, parça no, ad, kesim ölçüsü, modül. */
+export function etiketKodu(p, proje) {
+  return [proje.ad || 'Proje', p.no, p.ad, `${p.kesimBoy}x${p.kesimEn}x${p.kalinlik}`, `${p.projeOnEk || ''}M${p.modulNo}`].join(' | ');
+}
+
+/**
+ * Yazdırılacak parça etiketleri. Her levha parçası için bir etiket: numara,
+ * ölçü, parça şeması (bantlı kenar kalın), modül, bant, delinen yüz, renk,
+ * QR ve/veya barkod. İki yüzü işlenen parçada "A/B YÜZ" uyarısı.
+ * @param {{sablon?:'a4'|'rulo', kod?:'qr'|'barkod'|'ikisi'}} ayar
+ *   a4: 3 × 8 yapışkanlı A4; rulo: 100 × 50 mm termal rulo (her etiket bir sayfa)
  * @returns {string} HTML
  */
-export function etiketlerHtml(cozum, proje) {
+export function etiketlerHtml(cozum, proje, ayar = {}) {
+  const sablon = ayar.sablon === 'rulo' ? 'rulo' : 'a4';
+  const kod = ['qr', 'barkod', 'ikisi'].includes(ayar.kod) ? ayar.kod : 'qr';
   const bantYaz = (p) => {
     const b = p.bant;
     const boy = +b.y0 + +b.y1, en = +b.x0 + +b.x1;
     return boy || en ? `Bant: boy ${boy} · en ${en}` : 'Bantsız';
   };
-  const kartlar = cozum.parcalar.filter((p) => LEVHALIK.has(p.malzeme)).map((p) => `
-    <div class="etiket">
-      <div class="et-ust"><b>${esc(p.no)}</b><span>${esc(MALZEME_ADI[p.malzeme])} ${p.kalinlik} mm</span></div>
-      <div class="et-ad">${esc(p.ad)}</div>
-      <div class="et-olcu">${sayi(p.kesimBoy)} × ${sayi(p.kesimEn)}</div>
-      <div class="et-alt">${p.projeOnEk ? esc(p.projeOnEk) : ''}M${p.modulNo} ${esc(p.modulAd)}${p.daire ? ` · daire ${p.daire}` : ''} · ${esc(bantYaz(p))}${p.delikler.length ? ` · delik: ${esc(p.yuz)}` : ''}${p.pencere ? ' · camlı' : ''}${p.kontur ? ' · kertmeli' : ''}</div>
-      ${p.renk ? `<div class="et-alt">${esc(renkAdi(p.renk))}</div>` : ''}
-      ${barkodSvg(p.no)}
-    </div>`).join('');
-  return `<div class="etiket-sayfa">${kartlar}</div>`;
+  const kartlar = cozum.parcalar.filter((p) => LEVHALIK.has(p.malzeme)).map((p) => {
+    const ikiYuz = p.frezeler?.length;
+    const notlar = [
+      p.delikler.length ? `delik: ${p.yuz}` : '',
+      p.pencere ? 'camlı' : '', p.kontur ? 'kertmeli' : '',
+      p.oyuklar?.length ? p.oyuklar.map((o) => o.ad).join(', ') : '',
+    ].filter(Boolean).join(' · ');
+    return `
+    <div class="etiket et-${sablon}">
+      <div class="et-metin">
+        <div class="et-ust"><b>${esc(p.no)}</b><span>${esc(MALZEME_ADI[p.malzeme])} ${p.kalinlik} mm</span></div>
+        <div class="et-ad">${esc(p.ad)}</div>
+        <div class="et-olcu">${sayi(p.kesimBoy)} × ${sayi(p.kesimEn)}</div>
+        <div class="et-alt">${p.projeOnEk ? esc(p.projeOnEk) : ''}M${p.modulNo} ${esc(p.modulAd)}${p.daire ? ` · daire ${p.daire}` : ''} · ${esc(bantYaz(p))}</div>
+        ${notlar ? `<div class="et-alt">${esc(notlar)}</div>` : ''}
+        ${p.renk ? `<div class="et-alt">${esc(renkAdi(p.renk))}</div>` : ''}
+        ${ikiYuz ? '<div class="et-iki">A/B YÜZ · önce ön yüz programı</div>' : ''}
+      </div>
+      <div class="et-yan">
+        ${parcaSemaSvg(p)}
+        ${kod !== 'barkod' ? qrSvg(etiketKodu(p, proje)) : ''}
+      </div>
+      ${kod !== 'qr' ? barkodSvg(p.no) : ''}
+    </div>`;
+  }).join('');
+  const sayfa = sablon === 'rulo'
+    ? '<style>@page { size: 100mm 50mm; margin: 0; }</style>'
+    : '';
+  return `${sayfa}<div class="etiket-sayfa sayfa-${sablon} kod-${kod}">${kartlar}</div>`;
 }
 
 /**
@@ -363,4 +433,104 @@ export function maliyetRaporuHtml(proje, { maliyet, hirdavat, hesap, modulFiyat,
     <h2>Modül başına fiyat (KDV dahil${daire > 1 ? ', bir daire' : ''})</h2>
     ${tablo(['Modül', 'Fiyat'], modulFiyat.moduller.filter((x) => x.daire <= 1).map((x) => `<tr><td>${esc(x.projeOnEk)}M${x.no} ${esc(x.ad)}</td><td>${para(x.fiyat)}</td></tr>`))}
   </div>`;
+}
+
+/** Modülün önden (x-y) ya da yandan (z-y) şeması; parça kısa numaralarıyla. */
+function modulSemaSvg(x, yon) {
+  const ps = x.parcalar.filter((p) => p.kutu && p.malzeme !== 'cam');
+  if (!ps.length) return '';
+  const yat = yon === 'on' ? 'x' : 'z', yS = yon === 'on' ? 'sx' : 'sz';
+  let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+  for (const p of ps) {
+    a0 = Math.min(a0, p.kutu[yat]); a1 = Math.max(a1, p.kutu[yat] + p.kutu[yS]);
+    b0 = Math.min(b0, p.kutu.y); b1 = Math.max(b1, p.kutu.y + p.kutu.sy);
+  }
+  const pad = 40, W = a1 - a0 + 2 * pad, H = b1 - b0 + 2 * pad;
+  const X = (v) => (v - a0 + pad).toFixed(1), Y = (v) => (b1 - v + pad).toFixed(1);
+  const on = (p) => p.grup === 'kapak' || p.grup === 'cekmeceOn' || p.grup === 'dolgu';
+  // Önden: arkadan öne sırayla, kapaklar en üstte kesik çizgi. Yandan: soldan sağa.
+  const sira = [...ps].sort((p, q) => (yon === 'on' ? p.kutu.z - q.kutu.z : p.kutu.x - q.kutu.x));
+  let g = '';
+  for (const p of sira) {
+    const k = p.kutu;
+    const x0 = X(k[yat]), y0 = Y(k.y + k.sy), w = (k[yS]).toFixed(1), h = k.sy.toFixed(1);
+    if (yon === 'on' && on(p)) {
+      g += `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="none" stroke="#666" stroke-width="2" stroke-dasharray="14 8"/>`;
+      continue;
+    }
+    const dolgu = p.malzeme === 'metal' ? '#c9ced4' : p.grup === 'arkalik' ? '#f3f0ea' : on(p) ? '#e8eef5' : '#fff';
+    g += `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${dolgu}" stroke="#000" stroke-width="2"/>`;
+  }
+  // Numaralar: görünür büyüklükteki parçalar (kısa no: 01, 02 …).
+  for (const p of sira) {
+    const k = p.kutu;
+    if ((yon === 'on' && on(p)) || p.grup === 'arkalik' || p.malzeme === 'metal') continue;
+    const w = k[yS], h = k.sy;
+    if (Math.max(w, h) < 60) continue;
+    const kisa = String(p.no).split('-').pop();
+    const fs = Math.max(22, Math.min(46, Math.min(Math.max(w, h) / 4, 46)));
+    const dik = h > w * 2;
+    const cx = X(k[yat] + w / 2), cy = Y(k.y + h / 2);
+    g += `<text x="${cx}" y="${cy}" font-size="${fs}" text-anchor="middle" dominant-baseline="middle" font-family="Helvetica, Arial, sans-serif"${dik ? ` transform="rotate(-90 ${cx} ${cy})"` : ''} paint-order="stroke" stroke="#fff" stroke-width="6">${kisa}</text>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" class="mf-sema">${g}</svg>`;
+}
+
+/** Modülün montaj sırası (gövdeye ve donanıma göre). */
+function montajAdimlari(x, proje) {
+  const { m, parcalar: ps } = x;
+  const var_ = (g) => ps.some((p) => p.grup === g);
+  const no = (f) => ps.filter(f).map((p) => String(p.no).split('-').pop()).join(', ');
+  const ad = { minifix: 'minifix (cıvatalar yanlara, kamlar yatay parçalara)', 'minifix+kavela': 'kavela + minifix', kavela: 'tutkallı kavela', vida: 'konfirmat vida (7×50)' }[proje.baglanti] || proje.baglanti;
+  const a = [];
+  if (var_('yan')) a.push(`Yanları (${no((p) => p.grup === 'yan')}) iç yüzleri yukarı bakacak şekilde yatırın; ${ad} hazırlayın.`);
+  const yatay = no((p) => p.grup === 'tabla' || p.grup === 'kusak');
+  if (yatay) a.push(`Tabla ve kuşakları (${yatay}) yanlara bağlayın; ön kenarlar (bantlı) aynı hizada.`);
+  if (var_('dikme')) a.push(`Ara dikmeleri (${no((p) => p.grup === 'dikme')}) üst ve alttan konfirmatla bağlayın.`);
+  if (var_('arkalik')) a.push('Köşegenleri ölçün (eşit olmalı), gövde gönyedeyken arkalığı çakın / vidalayın.');
+  if (ps.some((p) => p.oyuklar?.length)) a.push(`Oyuklu parçalar: ${ps.filter((p) => p.oyuklar?.length).map((p) => `${String(p.no).split('-').pop()} (${p.oyuklar.map((o) => o.ad).join(', ')})`).join('; ')}.`);
+  if (m.tip === 'ust' || m.asmaKot > 0) a.push('Askı takımlarını üst köşelere takın; duvar rayını terazide vidalayın.');
+  else if (var_('baza') || m.tip !== 'ust') a.push('Ayakları takın, dolabı yerine koyup terazileyin; komşu dolaplarla birbirine vidalayın.');
+  const taban = ps.filter((p) => p.ray);
+  if (taban.length) {
+    const rs = RAY_SISTEMLERI[taban[0].ray.sistem] || RAY_SISTEMLERI.bilyali;
+    a.push(`Rayları (${rs.kisa}, ${taban[0].ray.L} mm) yanlardaki önden 37 mm deliklere vidalayın.`);
+    a.push(rs.aile === 'metal'
+      ? `Çekmece kutuları: metal yanları taban ve arkaya takın (${taban.length} adet), rayına oturtun.`
+      : `Çekmece kutularını kurun: yan + ön/arka ayna${rs.taban === 'ara' ? ', taban yanların arasına' : ', taban alta çakma'} (${taban.length} adet).`);
+    a.push('Çekmece önlerini kutuya vidalayın; fugaları eşitleyin.');
+  }
+  if (var_('raf')) a.push(`Raf pimlerini takıp rafları (${no((p) => p.grup === 'raf')}) yerleştirin.`);
+  if (ps.some((p) => p.grup === 'kapak' && p.hareket?.tip === 'kapak')) a.push(`Menteşeleri kapaklara çakın, kapakları takın; ${proje.kapakBosluk} mm fugayla ayarlayın.`);
+  if (ps.some((p) => p.kulp?.noktalar)) a.push('Kulpları takın.');
+  if (m.led) a.push('LED profilini alt tablanın altındaki kanala yerleştirin; kabloyu arkadan alın.');
+  if (var_('tac')) a.push('Taç / ışık bandını içeriden vidalayın.');
+  return a;
+}
+
+/**
+ * Montaj föyü: her modül bir sayfa. Önden ve yandan şema (parça
+ * numaralarıyla), parça tablosu, hırdavat ve montaj sırası.
+ */
+export function montajFoyuHtml(cozum, proje) {
+  const tasarim = cozum.tasarim || cozum;
+  const tur = { alt: 'Alt dolap', ust: 'Üst dolap', boy: 'Boy dolap' };
+  const sayfalar = tasarim.moduller.filter((x) => x.parcalar.length).map((x) => {
+    const { m, no } = x;
+    const satir = x.parcalar.filter((p) => p.malzeme !== 'cam').map((p) => `<tr><td>${esc(String(p.no).split('-').pop())}</td><td>${esc(p.ad)}</td>` +
+      `<td>${p.malzeme === 'metal' ? 'hırdavat' : `${sayi(p.boy)} × ${sayi(p.en)} × ${p.kalinlik}`}</td><td>${esc(MALZEME_ADI[p.malzeme] || p.malzeme)}</td></tr>`).join('');
+    const hird = hirdavatListesi({ parcalar: x.parcalar, moduller: [x] }, proje).map((h) => `<li>${esc(h.ad)}: <b>${h.adet}</b></li>`).join('');
+    const adimlar = montajAdimlari(x, proje).map((s) => `<li>${esc(s)}</li>`).join('');
+    return `<div class="montaj">
+      <div class="tk-bas"><div><h1>M${no} · ${esc(m.ad)}</h1><div>${tur[m.tip]} · ${m.w} × ${m.h} × ${m.d} mm · duvar ${esc(m.duvar || 'A')}</div></div>
+        <div class="tk-tarih">${esc(proje.ad || '')}<br>Montaj föyü</div></div>
+      <div class="mf-govde"><div>
+        <div class="mf-cizimler"><figure>${modulSemaSvg(x, 'on')}<figcaption>Önden (kapaklar kesik çizgi)</figcaption></figure>
+          <figure>${modulSemaSvg(x, 'yan')}<figcaption>Yandan</figcaption></figure></div>
+        <div class="mf-alt"><div><h3>Montaj sırası</h3><ol>${adimlar}</ol></div>${hird ? `<div><h3>Hırdavat</h3><ul>${hird}</ul></div>` : ''}</div>
+      </div>
+      <table class="tk-tablo"><thead><tr><th>No</th><th>Parça</th><th>Net ölçü (mm)</th><th>Malzeme</th></tr></thead><tbody>${satir}</tbody></table></div>
+    </div>`;
+  });
+  return sayfalar.join('');
 }

@@ -55,7 +55,9 @@
       </label>
       <label class="check"><input type="checkbox" id="kapak-goster" checked> Kapaklar</label>
       <button type="button" id="odakla" class="ghost kucuk">Ortala</button>
+      <label class="check" title="Gövdeyi saydam gösterir; delikler kırmızı, kenar delikleri mavi"><input type="checkbox" id="xray"> X-Ray</label>
       <button type="button" id="gorsel-al" class="kucuk">Görsel al</button>
+      <button type="button" id="dxf-3b" class="ghost kucuk" title="AutoCAD / SketchUp için 3B yüzeyler (3DFACE)">3B DXF</button>
     </div>
     <div id="ctl-levha" class="sahne-alt" hidden>
       <select id="levha-malzeme" aria-label="Malzeme"></select>
@@ -112,6 +114,31 @@
     <section class="panel">
       <h2>1 · Modüller</h2>
       <div id="modul-listesi" class="modul-listesi"></div>
+      <details id="toplu" class="toplu">
+        <summary>Toplu değişiklik (birden çok modüle aynı anda)</summary>
+        <div class="grid">
+          <label class="onemli">Hangi modüller
+            <select id="toplu-kapsam">
+              <option value="hepsi">Hepsi</option>
+              <option value="alt">Alt dolaplar</option>
+              <option value="ust">Üst dolaplar</option>
+              <option value="boy">Boy dolaplar</option>
+              <option value="A" data-mekan="L">A duvarı</option>
+              <option value="B" data-mekan="L">B duvarı</option>
+            </select></label>
+          <label>Kapak modeli <select data-toplu="kapakDesen"></select></label>
+          <label>Kulp <select data-toplu="kulpModel"></select></label>
+          <label>Kapak rengi <select data-toplu="kapakRenk"></select></label>
+          <label>Çekmece rayı <select data-toplu="ray"></select></label>
+          <label>Camlı kapak <select data-toplu="cam"></select></label>
+          <label>Derinlik (mm) <input type="number" data-toplu="d" min="250" max="900" step="10" placeholder="değiştirme"></label>
+          <label>Yükseklik (mm) <input type="number" data-toplu="h" min="200" max="2600" step="10" placeholder="değiştirme"></label>
+        </div>
+        <div class="actions">
+          <button type="button" id="toplu-uygula" class="primary">Uygula</button>
+          <span id="toplu-sonuc" class="hint"></span>
+        </div>
+      </details>
       <div class="katalog">
         <div class="katalog-bas">
           <b>Modül kütüphanesi</b>
@@ -188,6 +215,15 @@
           <label class="check" data-goster="alt"><input type="checkbox" data-m="ustTabla"> Üstü kapalı (üst tabla)</label>
           <label class="check" data-goster="alt"><input type="checkbox" data-m="tezgahYok"> Tezgâh yok</label>
           <label class="check" data-goster="boyNormal"><input type="checkbox" data-m="aski"> Askı borusu (gardırop)</label>
+          <label class="check" data-goster="ustNormal"><input type="checkbox" data-m="led"> LED kanalı (alt tablanın altında)</label>
+          <label data-goster="govdeli">Kablo deliği
+            <select data-m="kabloDelik" data-sayi>
+              <option value="0">Yok</option>
+              <option value="35">Ø35</option>
+              <option value="60">Ø60</option>
+              <option value="80">Ø80</option>
+            </select>
+            <small>üst tablada, yoksa arkalıkta</small></label>
           <label data-goster="boyFirin">Fırın alt kotu (mm) <input type="number" data-m="firinAlt" min="200" max="1400" step="10">
             <small>gövde altından</small></label>
           <label class="check" data-goster="boyFirin"><input type="checkbox" data-m="mikrodalga"> Mikrodalga nişi</label>
@@ -244,6 +280,16 @@
             </select>
           </label>
           <label data-goster="cekmece">Çekmece sayısı <input type="number" data-m="cekmeceSayisi" min="1" max="6" step="1"></label>
+          <label data-goster="cekmece">Ray sistemi
+            <select data-m="ray">
+              <option value="">Projenin rayı</option>
+              <option value="bilyali">Teleskopik bilyalı</option>
+              <option value="gizli">Alttan gizli (Tandem, Quadro, Smart Slide)</option>
+              <option value="tandembox">Blum Tandembox (metal yan)</option>
+              <option value="legrabox">Blum Legrabox (metal yan)</option>
+              <option value="alphabox">Samet AlphaBox / AvanTech (metal yan)</option>
+            </select>
+          </label>
           <label data-goster="raf">Raf sayısı <input type="number" data-m="rafSayisi" min="0" max="8" step="1">
             <small data-goster="boyUstRaf">alt bölümde</small></label>
           <label data-goster="boyNormal">Sabit raf (mm) <input type="number" data-m="sabitRaf" min="300" max="2300" step="1">
@@ -278,12 +324,26 @@
             <option value="vida">Konfirmat vida</option>
           </select>
         </label>
+        <label class="onemli">Çekmece rayı
+          <select data-yol="ray.sistem">
+            <option value="bilyali">Teleskopik bilyalı</option>
+            <option value="gizli">Alttan gizli (Tandem, Quadro, Smart Slide)</option>
+            <option value="tandembox">Blum Tandembox (metal yan)</option>
+            <option value="legrabox">Blum Legrabox (metal yan)</option>
+            <option value="alphabox">Samet AlphaBox / AvanTech (metal yan)</option>
+          </select>
+          <small>kutu kesim ölçüleri rayın formülüyle</small></label>
+        <label class="check"><input type="checkbox" data-yol="ray.delik"> Ray deliklerini CNC'de del</label>
         <label>Kapak arası boşluk (mm) <input type="number" data-yol="kapakBosluk" min="0" max="10" step="0.5"></label>
         <label>Ayak yüksekliği (mm) <input type="number" data-yol="ayakYukseklik" min="0" max="200" step="5"></label>
         <label>Üst dolap alt kotu (mm) <input type="number" data-yol="ustAltKot" min="1000" max="2000" step="10">
           <small>yerden</small></label>
         <label class="check"><input type="checkbox" data-yol="baza"> Baza</label>
         <label class="check"><input type="checkbox" data-yol="tezgah"> Tezgâh (görsel)</label>
+        <label class="check"><input type="checkbox" data-yol="tac.var"> Taç (üst ve boy dolapların üstü)</label>
+        <label>Taç yüksekliği (mm) <input type="number" data-yol="tac.h" min="20" max="300" step="5"></label>
+        <label class="check"><input type="checkbox" data-yol="isikBandi.var"> Işık bandı (üst dolap altı)</label>
+        <label>Işık bandı (mm) <input type="number" data-yol="isikBandi.h" min="20" max="150" step="5"></label>
       </div>
       <div class="kartela-kutu">
         <div class="kartela-bas"><b>Kapak modeli</b></div>
@@ -351,6 +411,21 @@
         <p class="hint">Kastamonu Entegre renkleri ve numune dokuları firmanın ürün kataloğundan alındı; AGT adları bayi
           listelerinden. Ekrandaki ton yaklaşıktır, müşteriye göstermeden önce gerçek numuneyle karşılaştırın.</p>
       </div>
+      <details class="gelismis">
+        <summary>Yüzey işlemleri (baca, LED, tesisat)</summary>
+        <div class="grid">
+          <label>Baca deliği Ø (mm) <input type="number" data-yol="islem.bacaCap" min="0" max="250" step="5">
+            <small>davlumbaz üstü dolapta; 0 = yok</small></label>
+          <label>LED kanalı eni (mm) <input type="number" data-yol="islem.led.en" min="4" max="30" step="0.5"></label>
+          <label>LED kanalı derinliği (mm) <input type="number" data-yol="islem.led.derinlik" min="2" max="12" step="0.5"></label>
+          <label>LED kanalı önden (mm) <input type="number" data-yol="islem.led.ondan" min="10" max="200" step="1"></label>
+          <label>Tesisat oyuğu payı (mm) <input type="number" data-yol="islem.tesisatPay" min="0" max="100" step="5">
+            <small>her yanda</small></label>
+        </div>
+        <p class="hint">Mekânda dolabın arkasına düşen tesisat / priz yeri arkalıkta oyulur. LED kanalı üst dolabın alt
+          tablasının alt yüzündedir: delinen yüz olmadığından o levhanın "ön yüz" programına düşer. Oyuklar kesim
+          programında iç kontur olarak, DXF'te KESIM katmanında çıkar.</p>
+      </details>
       <details class="gelismis">
         <summary>Camlı kapak ölçüleri</summary>
         <div class="grid">
@@ -430,6 +505,22 @@
         <button type="button" id="csv" class="primary">Kesim listesi (Excel CSV)</button>
         <button type="button" id="kesim-yazdir">Kesim listesi (PDF)</button>
         <button type="button" id="etiket-yazdir">Parça etiketleri (yazdır)</button>
+        <button type="button" id="montaj-yazdir">Montaj föyü (modül başına sayfa)</button>
+      </div>
+      <div class="grid etiket-ayar">
+        <label>Etiket şablonu
+          <select data-yol="etiket.sablon">
+            <option value="a4">A4 yapışkanlı (3 × 8)</option>
+            <option value="rulo">Termal rulo 100 × 50 mm</option>
+          </select>
+        </label>
+        <label>Etikette kod
+          <select data-yol="etiket.kod">
+            <option value="qr">QR kod</option>
+            <option value="barkod">Barkod (Code 39)</option>
+            <option value="ikisi">QR + barkod</option>
+          </select>
+        </label>
       </div>
       <div id="cam-kutu" hidden>
         <h3 class="alt-baslik">Cam ve hazır kapak siparişi</h3>
@@ -448,6 +539,11 @@
         <label class="check"><input type="checkbox" id="dxf-levha" checked> Levha sınırı (LEVHA katmanı)</label>
       </div>
       <div id="dxf-dugmeler" class="actions"></div>
+      <div class="actions">
+        <button type="button" id="parca-zip" class="ghost">Parça parça DXF (.zip, delik makinesi / CAD)</button>
+      </div>
+      <p class="hint">Her parça ayrı DXF: kesim konturu, delikler (KENAR_D…_Z… katmanlarında kenar delikleri),
+        frezeler; ön yüz işi olanlar ayrıca <b>_ON_YUZ.dxf</b>. Yanında parça listesi (CSV) ve okuma notu.</p>
       <h3 class="alt-baslik">G-code (doğrudan makineye)</h3>
       <div class="grid">
         <label class="onemli">Kontrol ünitesi
@@ -472,6 +568,9 @@
         <label>Devir (d/dk) <input type="number" data-yol="cnc.devir" min="6000" max="30000" step="500"></label>
         <label>Tablaya giriş (mm) <input type="number" data-yol="cnc.tablaPay" min="0" max="2" step="0.1"></label>
         <label class="check"><input type="checkbox" data-yol="cnc.kopru"> Küçük parçalara köprü</label>
+        <label class="check" title="Önce bütün parçalar ince bir kabuk kalacak kadar kesilir, sonra tek turda kabuk alınır: vakum son ana kadar tutar, köprü gerekmez.">
+          <input type="checkbox" data-yol="cnc.ciftSefer"> Çift sefer kesim (kabuk bırak)</label>
+        <label>Kabuk kalınlığı (mm) <input type="number" data-yol="cnc.kabuk" min="0.3" max="3" step="0.1"></label>
       </div>
       <h3 class="alt-baslik">Takımlar</h3>
       <div id="takim-listesi" class="takim-listesi"></div>
@@ -562,7 +661,9 @@
           <label>Ayak <input type="number" data-yol="fiyat.hirdavat.ayak" min="0" step="1"></label>
           <label>Askı takımı <input type="number" data-yol="fiyat.hirdavat.aski" min="0" step="1"></label>
           <label>Evye tepsisi <input type="number" data-yol="fiyat.hirdavat.tepsi" min="0" step="10"></label>
-          <label>Çekmece rayı (çift) <input type="number" data-yol="fiyat.hirdavat.ray" min="0" step="5"></label>
+          <label>Bilyalı ray (çift) <input type="number" data-yol="fiyat.hirdavat.ray" min="0" step="5"></label>
+          <label>Gizli ray (takım) <input type="number" data-yol="fiyat.hirdavat.rayGizli" min="0" step="10"></label>
+          <label>Metal kutu (yan + ray takımı) <input type="number" data-yol="fiyat.hirdavat.rayMetal" min="0" step="10"></label>
         </div>
       </details>
       <label class="check"><input type="checkbox" id="teklif-gorsel" checked> Teklife 3B görsel ekle</label>

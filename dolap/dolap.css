@@ -154,19 +154,33 @@ button.tehlike { color: #ff9fb0; border-color: rgba(244, 63, 94, 0.4); }
   body.baski-acik { background: #fff !important; padding: 0 !important; }
   body.baski-acik #baski { display: block; color: #000; }
   #baski svg { width: 100%; height: auto; max-height: 185mm; }
-  body.baski-etiket { }
-  .etiket-sayfa { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; }
-  .etiket { border: 0.3mm solid #000; border-radius: 2mm; padding: 2.5mm 3mm; height: 33mm; break-inside: avoid; font: 9pt/1.25 Helvetica, Arial, sans-serif; }
-  .etiket .et-ust { display: flex; justify-content: space-between; font-size: 12pt; }
-  .etiket .et-ad { font-weight: 700; margin-top: 1mm; }
-  .etiket .et-olcu { font-size: 14pt; font-weight: 700; margin: 1mm 0; }
-  .etiket .et-alt { font-size: 7.5pt; color: #333; }
 }
 body.baski-etiket-sayfa { }
 .modul-kart .rozet { padding-right: 20px; }
 @media print {
-  .etiket { height: 37mm; position: relative; }
-  .etiket .barkod { position: absolute; left: 3mm; right: 3mm; bottom: 2mm; width: calc(100% - 6mm); height: 7mm; }
+  .etiket-sayfa.sayfa-a4 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; }
+  .etiket { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto; column-gap: 2mm;
+    border: 0.3mm solid #000; border-radius: 2mm; padding: 2mm 2.5mm; break-inside: avoid; overflow: hidden;
+    font: 8pt/1.2 Helvetica, Arial, sans-serif; color: #000; }
+  .etiket.et-a4 { height: 37mm; }
+  .etiket.et-rulo { width: 100mm; height: 50mm; border: 0; border-radius: 0; padding: 3mm 4mm; break-after: page; font-size: 10pt; }
+  .etiket .et-metin { min-width: 0; }
+  .etiket .et-ust { display: flex; justify-content: space-between; gap: 2mm; font-size: 11pt; }
+  .etiket .et-ad { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .etiket .et-olcu { font-size: 13pt; font-weight: 700; margin: 0.5mm 0; }
+  .etiket .et-alt { font-size: 6.5pt; color: #222; }
+  .etiket .et-iki { display: inline-block; margin-top: 0.5mm; padding: 0 1mm; border: 0.3mm solid #000; font-size: 7pt; font-weight: 700; }
+  .etiket .et-yan { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 1mm; }
+  .et-a4 .et-sema { width: 19mm; height: 9.5mm; }
+  .et-a4 .qr { width: 19mm; height: 19mm; }
+  .kod-ikisi .et-a4 .qr { width: 15mm; height: 15mm; }
+  .et-rulo .et-sema { width: 32mm; height: 16mm; }
+  .et-rulo .qr { width: 25mm; height: 25mm; }
+  .et-rulo .et-ust { font-size: 14pt; }
+  .et-rulo .et-olcu { font-size: 18pt; }
+  .et-rulo .et-alt { font-size: 8pt; }
+  .etiket .barkod { grid-column: 1 / -1; width: 100%; height: 6mm; margin-top: 1mm; }
+  .et-rulo .barkod { height: 8mm; }
 }
 @media print {
   .teklif { font: 10pt/1.4 Helvetica, Arial, sans-serif; color: #000; }
@@ -180,6 +194,17 @@ body.baski-etiket-sayfa { }
   .tk-toplam td:last-child { text-align: right; white-space: nowrap; }
   .tk-genel td { font-size: 13pt; font-weight: 700; border-top: 0.5mm solid #000 !important; }
   .tk-not { font-size: 8pt; color: #444; margin-top: 4mm; }
+  .montaj { font: 9pt/1.35 Helvetica, Arial, sans-serif; color: #000; break-after: page; }
+  .mf-govde { display: grid; grid-template-columns: 1.5fr 1fr; gap: 6mm; margin-top: 3mm; align-items: start; }
+  .mf-cizimler { display: grid; grid-template-columns: 3fr 2fr; gap: 4mm; align-items: end; }
+  .mf-cizimler figure { margin: 0; text-align: center; }
+  #baski .mf-cizimler svg { display: block; width: 100%; height: 72mm; max-height: none; }
+  .mf-cizimler figcaption { font-size: 7.5pt; color: #444; }
+  .mf-alt { display: grid; grid-template-columns: 1.6fr 1fr; gap: 4mm; margin-top: 3mm; font-size: 8.5pt; }
+  .mf-alt h3 { margin: 0 0 1mm; font-size: 9.5pt; }
+  .mf-alt ol, .mf-alt ul { margin: 0; padding-left: 4.5mm; }
+  .mf-govde .tk-tablo { margin-top: 0; font-size: 7.5pt; }
+  .mf-govde .tk-tablo td, .mf-govde .tk-tablo th { padding: 0.6mm 1.2mm; }
 }
 
 .ust-dugmeler { display: flex; align-items: center; gap: 8px; }
@@ -264,3 +289,8 @@ body.baski-etiket-sayfa { }
 .kulp-kart svg { width: 64px; height: 44px; }
 .kulp-kart.secili { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .gcode-satir button.onyuz { border-color: #f59e0b; color: #f59e0b; }
+
+/* Toplu değişiklik */
+.toplu { margin: 10px 0; border: 1px solid var(--line, #ddd); border-radius: 10px; padding: 6px 10px; }
+.toplu summary { cursor: pointer; font-weight: 600; }
+.toplu .grid { margin-top: 8px; }

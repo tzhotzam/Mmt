@@ -104,12 +104,19 @@ export function yerlestir(proje) {
         kertikler.push({ x0, x1: x0 + e.w, y0: e.y - y, y1: e.y + e.h - y, z0: -1, z1: e.d, id: e.id });
       }
     }
+    // Tesisat / priz: arkalıkta oyulacak yer (modül içi koordinat).
+    const tesisatlar = engeller
+      .filter((e) => e.duvar === duvar && e.tip === 'tesisat' && s < e.x + e.w && s + m.w > e.x && e.y < y + m.h && e.y + e.h > y)
+      .map((e) => {
+        const x0 = duvar === 'A' ? e.x - s : s + m.w - (e.x + e.w);
+        return { x0, x1: x0 + e.w, y0: e.y - y, y1: e.y + e.h - y, id: e.id };
+      });
     for (const r of sr) imlec[duvar][r] = s + m.w;
     // Önüne geçen dolap kolon derinliği kadar öne kayar (arkası kolonun yüzüne
     // dayanır, önü öteki dolaplarla aynı hizada kalır).
     const k = duvar === 'A'
-      ? { duvar, s, x: s, y, z: dAzalt, rotY: 0, kor: 0, dAzalt, kertikler }
-      : { duvar, s, x: dAzalt, y, z: s + m.w, rotY: Math.PI / 2, kor: 0, dAzalt, kertikler };
+      ? { duvar, s, x: s, y, z: dAzalt, rotY: 0, kor: 0, dAzalt, kertikler, tesisatlar }
+      : { duvar, s, x: dAzalt, y, z: s + m.w, rotY: Math.PI / 2, kor: 0, dAzalt, kertikler, tesisatlar };
     sonuc[i] = k;
     yerlesen[duvar].push({ m, k, i });
   };

@@ -6,7 +6,7 @@
 // APP_VERSION ile AYNI olmalı. Üçü ayrışırsa tarayıcı yeni HTML'i eski
 // JavaScript'le birleştirebilir; testler bu üçünü karşılaştırır.
 
-const VERSION = '2026-11-28-b';
+const VERSION = '2026-12-09-a';
 const CACHE = `cnc-panel-${VERSION}`;
 // Büyük ve değişmeyen dosyalar (yapay zekâ modeli ~26 MB, çalıştırıcı
 // ~14 MB) sürümden bağımsız, kalıcı bir önbellekte durur: her güncellemede
@@ -83,6 +83,10 @@ const ASSETS = [
   './dolap/js/uretim.js',
   './dolap/js/kastamonu.js',
   './dolap/js/kulplar.js',
+  './dolap/js/raylar.js',
+  './dolap/js/islemler.js',
+  './dolap/js/qr.js',
+  './dolap/js/zip.js',
   './dolap/assets/kastamonu-dekor.jpg',
   './dolap/js/kapaklar.js',
   // Müşteri uygulaması (ayrı kurulur): Mutfağını Tasarla

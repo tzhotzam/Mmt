@@ -7,7 +7,7 @@
 //   1. Delikler — matkap takımı varsa dik dalış; yoksa ve delik frezeden
 //      büyükse freze ile helisel cep. Takım takım gruplanır.
 //   2. Cepler — menteşe çanağı Ø35, minifix kamı Ø15, cam lambası.
-//   3. İç konturlar — camlı kapak penceresi.
+//   3. İç konturlar — camlı kapak penceresi, baca / kablo deliği, tesisat oyuğu.
 //   4. Dış konturlar — KÜÇÜK PARÇALAR ÖNCE (vakum tutarken kesilsin),
 //      takım telafili, tırmanma yönünde, rampalı giriş, kademeli paso.
 //      Küçük parçalara köprü (tab) bırakılır.
@@ -24,6 +24,7 @@
 
 import { levhaNoktasi } from './yerlesim.js';
 import { kesimKonturu, poligonOfset } from './kertme.js';
+import { kanalGecisleri } from './islemler.js';
 
 export const POSTLAR = {
   ncstudio: { ad: 'NcStudio (Weihong)', yorum: 'parantez', satirNo: false, yuzde: false, program: false, uzanti: 'nc' },
@@ -54,6 +55,8 @@ export const CNC_VARSAYILAN = {
   kopruUzunluk: 10,
   kopruYukseklik: 2,
   rampa: 40,                 // rampalı giriş uzunluğu (mm)
+  ciftSefer: false,          // önce tüm parçalar kabuk bırakarak, sonra son paso (küçük parça kaymasın)
+  kabuk: 1,                  // çift seferde ilk turda bırakılan alt kabuk (mm)
 };
 
 /**
@@ -82,6 +85,7 @@ export function levhaGcode(levha, kalinlik, cncIn = {}, bilgi = {}) {
   const delmeler = new Map();   // takım no → [{x,y,derinlik}]
   const cepler = [];            // {tip:'daire', x,y,R,derinlik} | {tip:'halka', dis, ic, derinlik}
   const icKontur = [];          // [rect]
+  const icDaire = [];           // {x,y,R} boydan daire oyuk (baca, kablo)
   const disKontur = [];         // {rect, kucuk, no}
   const eksik = new Map();
 
@@ -107,6 +111,14 @@ export function levhaGcode(levha, kalinlik, cncIn = {}, bilgi = {}) {
     }
     if (p.lamba) cepler.push({ tip: 'halka', dis: dikd(p.lamba), ic: dikd(p.pencere), derinlik: p.lamba.derinlik });
     if (p.pencere) icKontur.push(dikd(p.pencere));
+    // Yüzey işlemleri: boydan oyuklar (baca / kablo deliği, tesisat).
+    for (const o of p.oyuklar || []) {
+      if (o.tip === 'daire') {
+        const [x, y] = nokta(o.x, o.y);
+        if (o.r - r < 1) uyarilar.push(`${p.no}: Ø${2 * o.r} oyuk freze Ø${freze.cap} için küçük; atlandı.`);
+        else icDaire.push({ x, y, R: o.r });
+      } else icKontur.push(dikd(o));
+    }
     const rect = { x0: yer.x, y0: yer.y, x1: yer.x + yer.w, y1: yer.y + yer.h };
     const poli = kesimKonturu(p).map(([px, py]) => levhaNoktasi(yer, p, px, py));
     disKontur.push({ rect, poli, no: p.no, alan: yer.w * yer.h, kucuk: Math.min(yer.w, yer.h) < c.kopruKucuk });
@@ -204,7 +216,7 @@ export function levhaGcode(levha, kalinlik, cncIn = {}, bilgi = {}) {
   }
 
   // ---- 2-4. freze işleri ----
-  const frezeIsi = cepler.length + icKontur.length + disKontur.length;
+  const frezeIsi = cepler.length + icKontur.length + icDaire.length + disKontur.length;
   if (frezeIsi) takim(freze, 'cep ve kesim');
 
   // Daire cep: merkezden dışa halkalar, kademeli derinlik.
@@ -250,11 +262,40 @@ export function levhaGcode(levha, kalinlik, cncIn = {}, bilgi = {}) {
     profil(rr, false, false);
   }
 
+  // İç daire (baca / kablo deliği): içeri telafi, saat yönünde, kademeli.
+  for (const d of enYakinSira(icDaire, konum)) {
+    const Rt = d.R - r;
+    yaklas(d.x + Rt, d.y);
+    g1(undefined, undefined, 0, c.dalis);
+    for (const z of pasolar(kesimDerin, c.pasoDerinlik)) {
+      g1(undefined, undefined, -z, c.dalis);
+      yaz(`G2 X${f(d.x + Rt)} Y${f(d.y)} I${f(-Rt)} J0 F${Math.round(c.ilerleme)}`);
+      kesimYol += 2 * Math.PI * Rt;
+    }
+    yukari();
+  }
+
   // Dış kontur: küçükler önce, dışa telafi, saat yönü tersine (tırmanma).
   const siraliDis = [...disKontur].sort((a, b) => (a.kucuk === b.kucuk ? a.alan - b.alan : a.kucuk ? -1 : 1));
-  for (const d of siraliDis) {
-    yorum(`Parca ${d.no}`);
-    profilPoli(poligonOfset(d.poli, r), c.kopru && d.kucuk);
+  const kabuk = Math.max(0.3, Math.min(3, c.kabuk ?? 1));
+  if (c.ciftSefer && kesimDerin - kabuk > 1) {
+    // Çift sefer: 1. turda bütün parçalar alttan kabuk bırakılarak kesilir
+    // (vakum hepsini tutmaya devam eder); 2. turda tek pasoyla kabuk alınır.
+    yorum(`CIFT SEFER 1. TUR: tum parcalar, alttan ${fmt(kabuk)} mm kabuk`);
+    for (const d of siraliDis) {
+      yorum(`Parca ${d.no} (1. tur)`);
+      profilPoli(poligonOfset(d.poli, r), false, pasolar(kesimDerin - kabuk, c.pasoDerinlik));
+    }
+    yorum('CIFT SEFER 2. TUR: kabuk, kucuk parcalar once');
+    for (const d of siraliDis) {
+      yorum(`Parca ${d.no} (2. tur)`);
+      profilPoli(poligonOfset(d.poli, r), false, [kesimDerin], kesimDerin - kabuk - 0.5);
+    }
+  } else {
+    for (const d of siraliDis) {
+      yorum(`Parca ${d.no}`);
+      profilPoli(poligonOfset(d.poli, r), c.kopru && d.kucuk);
+    }
   }
 
   // ---- bitiş ----
@@ -272,7 +313,7 @@ export function levhaGcode(levha, kalinlik, cncIn = {}, bilgi = {}) {
   /** Ön yüz programı: cepler (en büyük freze), V kanallar, profil kanalları. */
   function onYuz() {
     const H = levha.h;
-    const cepIs = [], kanalIs = { v: [], profil: [] };
+    const cepIs = [], kanalIs = { v: [], profil: [], duz: [] };
     for (const yer of levha.yerlesim) {
       const p = yer.parca;
       if (!p.frezeler?.length) continue;
@@ -283,11 +324,11 @@ export function levhaGcode(levha, kalinlik, cncIn = {}, bilgi = {}) {
           cepIs.push({ no: p.no, x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]), derinlik: Math.min(fz.derinlik, kalinlik - 4) });
         } else {
           const nn = fz.noktalar.map(([x, y]) => nk(x, y));
-          (kanalIs[fz.takim] || kanalIs.v).push({ no: p.no, noktalar: fz.kapali ? [...nn, nn[0]] : nn, derinlik: Math.min(fz.derinlik, kalinlik - 4), x: nn[0][0], y: nn[0][1] });
+          (kanalIs[fz.takim] || kanalIs.v).push({ no: p.no, noktalar: fz.kapali ? [...nn, nn[0]] : nn, derinlik: Math.min(fz.derinlik, kalinlik - 4), x: nn[0][0], y: nn[0][1], en: fz.en || 0 });
         }
       }
     }
-    if (!cepIs.length && !kanalIs.v.length && !kanalIs.profil.length) return { metin: '', uyarilar, sure: 0, takimlar: [], bos: true };
+    if (!cepIs.length && !kanalIs.v.length && !kanalIs.profil.length && !kanalIs.duz.length) return { metin: '', uyarilar, sure: 0, takimlar: [], bos: true };
 
     const frezeler = c.takimlar.filter((t) => t.tur === 'freze').sort((a, b) => b.cap - a.cap);
     const cepT = frezeler[0];
@@ -360,6 +401,16 @@ export function levhaGcode(levha, kalinlik, cncIn = {}, bilgi = {}) {
     };
     kanalla(kanalIs.v, vT || frezeler[frezeler.length - 1], `${kanalIs.v.length} V kanal`);
     kanalla(kanalIs.profil, prT || vT || frezeler[frezeler.length - 1], `${kanalIs.profil.length} profil kanali`);
+    // Düz kanal (LED vb.): kanal eninden küçük en büyük freze, gerekirse yan yana geçiş.
+    let duzT = null;
+    if (kanalIs.duz.length) {
+      const enDar = Math.min(...kanalIs.duz.map((k) => k.en || 0));
+      duzT = frezeler.find((t) => t.cap <= enDar + 1e-6) || frezeler[frezeler.length - 1];
+      if (duzT.cap > enDar + 1e-6) uyarilar.push(`${enDar} mm kanal için takım listesinde ince freze yok; Ø${duzT.cap} ile açılır (kanal genişler).`);
+      const gecis = kanalIs.duz.flatMap((k) => kanalGecisleri(k.noktalar[0], k.noktalar[k.noktalar.length - 1], k.en, duzT.cap)
+        .map((nn) => ({ ...k, noktalar: nn, x: nn[0][0], y: nn[0][1] })));
+      kanalla(gecis, duzT, `${kanalIs.duz.length} kanal (LED)`);
+    }
 
     yukari();
     yaz('M5');
@@ -368,7 +419,7 @@ export function levhaGcode(levha, kalinlik, cncIn = {}, bilgi = {}) {
     if (post.yuzde) L.push('%');
     const sure = (kesimYol / c.ilerleme + dalisYol / c.dalis + hizliYol / 12000) * 60 * 1.15;
     const kullanilan = [...new Set([...(cepIs.length ? [cepT.no] : []), ...(kanalIs.v.length ? [(vT || frezeler[frezeler.length - 1]).no] : []),
-      ...(kanalIs.profil.length ? [(prT || vT || frezeler[frezeler.length - 1]).no] : [])])].sort((a, b) => a - b);
+      ...(kanalIs.profil.length ? [(prT || vT || frezeler[frezeler.length - 1]).no] : []), ...(duzT ? [duzT.no] : [])])].sort((a, b) => a - b);
     return { metin: L.join('\r\n') + '\r\n', uyarilar, sure, takimlar: kullanilan };
   }
 
@@ -400,11 +451,12 @@ export function levhaGcode(levha, kalinlik, cncIn = {}, bilgi = {}) {
   }
 
   /** Dış kontur (saat yönü tersi çokgen): rampalı giriş, kademeli paso, son pasoda köprü. */
-  function profilPoli(poli, kopruVar) {
+  function profilPoli(poli, kopruVar, derinlikler = null, zGiris = 0) {
     const bas = poli[0];
     yaklas(bas[0], bas[1]);
-    g1(undefined, undefined, 0, c.dalis);
-    const p = pasolar(kesimDerin, c.pasoDerinlik);
+    // İkinci turda kanal zaten açık: kanalın içine dik in, oradan rampa.
+    g1(undefined, undefined, -zGiris, c.dalis);
+    const p = derinlikler || pasolar(kesimDerin, c.pasoDerinlik);
     p.forEach((z, i) => {
       const ilk = poli[1];
       const kenar = Math.hypot(ilk[0] - konum.x, ilk[1] - konum.y);

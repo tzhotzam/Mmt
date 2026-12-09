@@ -20,6 +20,11 @@ import { kulpAyari, KULP_MODELLERI, kulpSvg } from '../dolap/js/kulplar.js';
 import { KAPAK_MODELLERI, desenAyari, desenUret, desenSvg } from '../dolap/js/kapaklar.js';
 import { onYuzVar } from '../dolap/js/dxf.js';
 import { projeBirlestir } from '../dolap/js/model.js';
+import { RAY_SISTEMLERI, rayBoyu as rayBoyuS, rayDelikleri } from '../dolap/js/raylar.js';
+import { qrMatris, qrSvg } from '../dolap/js/qr.js';
+import { zipYap, crc32 } from '../dolap/js/zip.js';
+import { parcaDosyalari } from '../dolap/js/dxf.js';
+import { montajFoyuHtml } from '../dolap/js/teknik.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -626,7 +631,15 @@ test('cephe SVG: modül numaraları, duvar ölçüsü, engeller; etiketler her l
   assert.ok(svg.includes('PENCERE') && svg.includes('BUZDOLABI') && svg.includes('FIRIN'));
   const html = etiketlerHtml(c, p);
   const levhalik = c.parcalar.filter((q) => ['govde', 'kapak', 'arkalik'].includes(q.malzeme)).length;
-  assert.equal((html.match(/class="etiket"/g) || []).length, levhalik);
+  assert.equal((html.match(/class="etiket et-a4"/g) || []).length, levhalik);
+  assert.equal((html.match(/class="qr"/g) || []).length, levhalik, 'her etikette QR');
+  assert.equal((html.match(/class="et-sema"/g) || []).length, levhalik, 'her etikette parça şeması');
+  const rulo = etiketlerHtml(c, p, { sablon: 'rulo', kod: 'ikisi' });
+  assert.ok(rulo.includes('size: 100mm 50mm') && (rulo.match(/class="barkod"/g) || []).length === levhalik);
+  // İki yüzü işlenen (desenli) kapakta A/B uyarısı.
+  p.kapakDesen.model = 'cerceve';
+  assert.ok(etiketlerHtml(projeyiCoz(p), p).includes('A/B YÜZ'));
+  p.kapakDesen.model = 'duz';
   // L mutfakta B duvarı da çizilir.
   p.mekan.tip = 'L';
   p.moduller.push(modul('alt', { duvar: 'B' }));
@@ -1149,7 +1162,7 @@ test('DXF: her delik bir CIRCLE, katmanlar tanımlı, dosya EOF ile bitiyor', ()
   const plan = levhaPlani(c.parcalar, p);
   const lv = plan.govde.levhalar[0];
   const dxf = levhaDxf(lv);
-  const delik = lv.yerlesim.reduce((a, y) => a + y.parca.delikler.length, 0);
+  const delik = lv.yerlesim.reduce((a, y) => a + y.parca.delikler.length + (y.parca.oyuklar || []).filter((o) => o.tip === 'daire').length, 0);
   assert.equal((dxf.match(/\r\nCIRCLE\r\n/g) || []).length, delik);
   assert.ok(dxf.trimEnd().endsWith('EOF'));
   for (const y of lv.yerlesim) for (const d of y.parca.delikler) {
@@ -1190,6 +1203,107 @@ test('hırdavat ve maliyet', () => {
   const m = maliyet(c, plan, p);
   assert.ok(m.toplam > 0 && m.bantM > 0);
   assert.equal(m.toplam, m.kalemler.reduce((a, k) => a + k.tutar, 0));
+});
+
+
+console.log('ray, işlem, QR, zip, montaj');
+
+test('ray sistemleri: kutu ölçüleri, metal yan, delikler önden 37 mm', () => {
+  for (const kod of Object.keys(RAY_SISTEMLERI)) {
+    const p = varsayilanProje();
+    p.ray.sistem = kod;
+    const c = projeyiCoz(p);
+    const tabanlar = c.parcalar.filter((q) => q.ray);
+    assert.ok(tabanlar.length > 0, `${kod}: çekmece yok`);
+    assert.ok(tabanlar.every((q) => q.ray.sistem === kod));
+    const metal = c.parcalar.filter((q) => q.malzeme === 'metal');
+    assert.equal(metal.length > 0, RAY_SISTEMLERI[kod].aile === 'metal', `${kod}: metal yan`);
+    const h = hirdavatListesi(c, p).map((x) => x.ad).join('|');
+    const beklenen = { metal: RAY_SISTEMLERI[kod].kisa, gizli: 'Gizli ray', yan: 'Çekmece rayı' }[RAY_SISTEMLERI[kod].aile];
+    assert.ok(h.includes(beklenen), `${kod}: hırdavatta adı yok (${h})`);
+    // Kesim listesinde metal yoktur.
+    assert.ok(kesimListesi(c.parcalar).every((s) => s.malzeme !== 'metal'));
+  }
+  assert.deepEqual(rayDelikleri(500), [37, 421]);
+  assert.ok(rayDelikleri(500).every((v) => (v - 37) % 32 === 0));
+  const p = varsayilanProje();
+  p.ray.delik = false;
+  assert.ok(!projeyiCoz(p).parcalar.some((q) => q.delikler.some((d) => d.tur === 'ray')));
+  p.ray.delik = true;
+  assert.ok(projeyiCoz(p).parcalar.some((q) => q.delikler.some((d) => d.tur === 'ray')));
+  assert.ok(rayBoyuS(520, RAY_SISTEMLERI.bilyali) <= 510);
+});
+
+test('yüzey işlemleri: LED kanalı ön yüzde, kablo deliği, taç ve ışık bandı', () => {
+  const p = varsayilanProje();
+  const ust = p.moduller.find((m) => m.tip === 'ust');
+  ust.led = true;
+  ust.kabloDelik = 60;
+  p.tac.var = true;
+  p.isikBandi.var = true;
+  const c = projeyiCoz(p);
+  const mod = c.moduller.find((x) => x.m.id === ust.id);
+  const alt = mod.parcalar.find((q) => q.frezeler?.some((f) => f.tur === 'kanal'));
+  assert.ok(alt, 'LED kanalı yok');
+  assert.ok(alt.frezeler.every((f) => f.tur !== 'kanal' || f.yuz === 'on'));
+  assert.ok(onYuzVar({ yerlesim: [{ parca: alt }] }));
+  assert.ok(mod.parcalar.some((q) => q.oyuklar?.some((o) => o.tip === 'daire' && o.r === 30)), 'kablo deliği yok');
+  assert.ok(mod.parcalar.some((q) => q.grup === 'tac'), 'taç / ışık bandı yok');
+  const lv = levhaPlani(c.parcalar, p);
+  const tum = Object.values(lv).flatMap((x) => x.levhalar.flatMap((l) => l.yerlesim.map((y) => y.parca.no)));
+  for (const q of c.parcalar.filter((q) => q.grup === 'tac')) assert.ok(tum.includes(q.no), 'taç levhaya yerleşmedi');
+});
+
+test('çift sefer kesim: ilk tur kabuk bırakır, ikinci tur köprüsüz tam derinlik', () => {
+  const p = varsayilanProje();
+  const c = projeyiCoz(p);
+  const lv = levhaPlani(c.parcalar, p).govde.levhalar[0];
+  const tek = levhaGcode(lv, 18, p.cnc);
+  const cift = levhaGcode(lv, 18, { ...p.cnc, ciftSefer: true, kabuk: 1 });
+  assert.ok(cift.metin.length > tek.metin.length);
+  // Her parça iki kez kesilir.
+  for (const y of lv.yerlesim.slice(0, 3)) {
+    assert.ok(cift.metin.includes(`Parca ${y.parca.no} 1. tur`) && cift.metin.includes(`Parca ${y.parca.no} 2. tur`), y.parca.no);
+  }
+});
+
+test('QR: doğru boyut, bulucu desenler, SVG', () => {
+  for (const [metin, boy] of [['A', 21], ['M3-05 Sol yan 720x560', 25 + 0], ['x'.repeat(100), null]]) {
+    const m = qrMatris(metin);
+    assert.ok(m.length >= 21 && (m.length - 17) % 4 === 0);
+    if (boy === 21) assert.equal(m.length, 21);
+    for (const [r, c] of [[0, 0], [0, m.length - 7], [m.length - 7, 0]]) {
+      assert.ok(m[r][c] && m[r + 6][c + 6] && !m[r + 1][c + 1] && m[r + 3][c + 3], 'bulucu desen bozuk');
+    }
+  }
+  assert.ok(qrSvg('test').startsWith('<svg'));
+});
+
+test('zip: geçerli imzalar, CRC, parça DXF dosyaları', () => {
+  assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+  const p = varsayilanProje();
+  const c = projeyiCoz(p);
+  const dosyalar = parcaDosyalari(c.parcalar, p);
+  const levhalik = c.parcalar.filter((q) => ['govde', 'kapak', 'arkalik'].includes(q.malzeme));
+  assert.ok(dosyalar.filter((d) => d.ad.endsWith('.dxf') && !d.ad.includes('_ON_YUZ')).length === levhalik.length);
+  assert.ok(dosyalar.some((d) => d.ad.endsWith('.csv')));
+  for (const d of dosyalar.filter((d) => d.ad.endsWith('.dxf'))) assert.ok(d.veri.trimEnd().endsWith('EOF'), d.ad);
+  const z = zipYap(dosyalar);
+  const dv = new DataView(z.buffer, z.byteOffset, z.byteLength);
+  assert.equal(dv.getUint32(0, true), 0x04034b50);
+  const son = z.byteLength - 22;
+  assert.equal(dv.getUint32(son, true), 0x06054b50);
+  assert.equal(dv.getUint16(son + 10, true), dosyalar.length);
+});
+
+test('montaj föyü: modül başına sayfa, adımlar, şema', () => {
+  const p = varsayilanProje();
+  const c = projeyiCoz(p);
+  const h = montajFoyuHtml(c, p);
+  const n = c.moduller.filter((x) => x.parcalar.length).length;
+  assert.equal((h.match(/class="montaj"/g) || []).length, n);
+  assert.equal((h.match(/class="mf-sema"/g) || []).length, 2 * n);
+  assert.ok(h.includes('Rayları') && h.includes('Menteşeleri'));
 });
 
 console.log('paketleme');

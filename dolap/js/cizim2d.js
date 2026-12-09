@@ -4,10 +4,10 @@ import { levhaNoktasi } from './yerlesim.js';
 import { kesimKonturu } from './kertme.js';
 
 export const DELIK_RENK = {
-  mentese: '#38bdf8', minifix: '#f59e0b', raf: '#a78bfa', kavela: '#34d399', kulp: '#f472b6', vida: '#f472b6',
+  mentese: '#38bdf8', minifix: '#f59e0b', raf: '#a78bfa', kavela: '#34d399', kulp: '#f472b6', vida: '#f472b6', ray: '#94a3b8',
 };
 export const DELIK_AD = {
-  mentese: 'Menteşe', minifix: 'Minifix', raf: 'Raf pimi', kavela: 'Kavela', kulp: 'Kulp', vida: 'Konfirmat',
+  mentese: 'Menteşe', minifix: 'Minifix', raf: 'Raf pimi', kavela: 'Kavela', kulp: 'Kulp', vida: 'Konfirmat', ray: 'Ray vidası',
 };
 const BANT_RENK = '#f43f5e';
 
@@ -71,6 +71,22 @@ export function parcaCiz(canvas, p) {
     c.textAlign = 'center';
     c.fillText(`pencere ${fmt(r.x1 - r.x0)} × ${fmt(r.y1 - r.y0)} · cam lambası ${p.lamba.derinlik} mm`, X((r.x0 + r.x1) / 2 - p.dx), Y((r.y0 + r.y1) / 2 - p.dy));
   }
+  // Boydan oyuk (baca / kablo deliği, tesisat).
+  for (const o of p.oyuklar || []) {
+    c.fillStyle = '#0b0e12';
+    c.strokeStyle = '#e6eaef';
+    c.lineWidth = 1.2;
+    c.beginPath();
+    if (o.tip === 'daire') c.arc(X(o.x - p.dx), Y(o.y - p.dy), o.r * s, 0, Math.PI * 2);
+    else c.rect(X(o.x0 - p.dx), Y(o.y1 - p.dy), (o.x1 - o.x0) * s, (o.y1 - o.y0) * s);
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#9aa5b1';
+    c.font = '11px system-ui, sans-serif';
+    c.textAlign = 'center';
+    const [cx, cy] = o.tip === 'daire' ? [o.x, o.y] : [(o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2];
+    c.fillText(o.ad || 'oyuk', X(cx - p.dx), Y(cy - p.dy) + 4);
+  }
   // Ön yüz frezesi (kapak modeli): arka yüzden bakıldığı için kesik çizgi.
   if (p.frezeler?.length) {
     c.save();
@@ -92,7 +108,7 @@ export function parcaCiz(canvas, p) {
     c.fillStyle = '#f59e0b';
     c.font = '11px system-ui, sans-serif';
     c.textAlign = 'right';
-    c.fillText('ön yüz frezesi (kesik): ayrı ön yüz programı', X(p.kesimBoy), Y(p.kesimEn) - 6);
+    c.fillText(p.desen ? 'ön yüz frezesi (kesik): ayrı ön yüz programı' : 'ters yüz kanalı (kesik): ayrı ön yüz programı', X(p.kesimBoy), Y(p.kesimEn) - 6);
   }
   for (const d of p.delikler) {
     const x = X(d.x - p.dx), y = Y(d.y - p.dy);

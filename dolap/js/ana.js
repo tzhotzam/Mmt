@@ -1,7 +1,8 @@
 // Dolap programının arayüzü: proje durumu → hesap → çizim.
 
 import { varsayilanProje, modul, LEVHA_HAZIR, kapakTuru, ALT_TURLERI, BOY_TURLERI, UST_TURLERI, ENGEL_TURLERI, engel, makineMi, bolmeliOlabilir, bolumler, projeBirlestir } from './model.js';
-import { cepheSvg, etiketlerHtml, teklifHtml, kesimListesiHtml, maliyetRaporuHtml } from './teknik.js';
+import { cepheSvg, etiketlerHtml, teklifHtml, kesimListesiHtml, maliyetRaporuHtml, montajFoyuHtml } from './teknik.js';
+import { zipYap } from './zip.js';
 import { uretimCoz } from './uretim.js';
 import { KULP_MODELLERI, KULP_RENKLERI, kulpSvg } from './kulplar.js';
 import { gruplar as renkGruplari, renkAdi, renkCss, renkBul, renkAra, ozelRenkleriKaydet } from './renkler.js';
@@ -10,7 +11,7 @@ import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListes
 import { levhaGcode, POSTLAR, CNC_VARSAYILAN, sureYaz } from './gcode.js';
 import { KATALOG, katalogOzel, boslukDoldur, STANDART } from './katalog.js';
 import { eklenirseTasar, kalanYer, kolonModu } from './mekan.js';
-import { levhaDxf, levhalarDxf, onYuzVar } from './dxf.js';
+import { levhaDxf, levhalarDxf, onYuzVar, parcaDosyalari } from './dxf.js';
 import { KAPAK_MODELLERI, desenSvg } from './kapaklar.js';
 import { olustur3d } from './onizleme3d.js';
 import { parcaCiz, levhaCiz, DELIK_RENK, DELIK_AD } from './cizim2d.js';
@@ -614,6 +615,7 @@ function gorunurluk() {
     L,
     koseOlabilir: L && (m.tip === 'alt' || m.tip === 'ust') && govdeli,
     ust: m.tip === 'ust',
+    ustNormal: m.tip === 'ust' && (m.ustTur || 'normal') === 'normal',
     davlumbaz,
     boyNormal: bt === 'normal',
     boyFirin: bt === 'firin',
@@ -648,7 +650,7 @@ for (const el of $$('[data-m]')) {
       if (!Number.isFinite(v)) return;
       m[k] = v;
     } else {
-      m[k] = el.value;
+      m[k] = 'sayi' in el.dataset ? Number(el.value) : el.value;
     }
     if (k === 'tip') {
       // Tip değişince ölçüler o tipin makul değerlerine döner; genişlik kalır.
@@ -1315,7 +1317,13 @@ $('#cizim-yazdir').addEventListener('click', () => {
   const duvarlar = proje.mekan.tip === 'L' ? ['A', 'B'] : ['A'];
   yazdir(duvarlar.map((d) => `<div style="break-after: page">${cepheSvg(cozum, proje, d)}</div>`).join(''));
 });
-$('#etiket-yazdir').addEventListener('click', () => yazdir(etiketlerHtml(uretim, proje), 'portrait'));
+$('#etiket-yazdir').addEventListener('click', () => yazdir(etiketlerHtml(uretim, proje, proje.etiket || {}), 'portrait'));
+$('#montaj-yazdir').addEventListener('click', () => yazdir(montajFoyuHtml(cozum, proje)));
+$('#parca-zip').addEventListener('click', () => {
+  // Aynı modülün kopyaları (daire 2, 3 …) tekrar dosya üretmesin; adet listede yazar.
+  const ps = uretim.parcalar.filter((p) => !p.daire || p.daire === 1);
+  indir(`${dosyaAdi()}_parcalar.zip`, zipYap(parcaDosyalari(ps, proje)), 'application/zip');
+});
 
 /** Yalnız verilen içeriği yazdırır (sayfanın geri kalanı gizlenir). */
 function yazdir(html, yon = 'landscape') {
@@ -1411,6 +1419,48 @@ new ResizeObserver(() => gorunumCiz()).observe($('.stage'));
 $('#ac').addEventListener('input', (e) => uc?.ac(parseFloat(e.target.value)));
 $('#kapak-goster').addEventListener('change', (e) => uc?.ayar({ kapaklar: e.target.checked }));
 $('#odakla').addEventListener('click', () => uc?.odakla());
+$('#xray').addEventListener('change', (e) => uc?.ayar({ xray: e.target.checked }));
+$('#dxf-3b').addEventListener('click', () => {
+  const metin = uc?.dxf3d?.();
+  if (metin) indir(`${dosyaAdi()}_3B.dxf`, metin, 'application/dxf');
+});
+
+// ------------------------------------------------------------ toplu değişiklik
+
+const TOPLU_SECIM = ['kapakDesen', 'kulpModel', 'kapakRenk', 'ray', 'cam'];
+$('#toplu').addEventListener('toggle', (e) => {
+  if (!e.target.open) return;
+  // Seçenekler modül formundaki listelerden kopyalanır (yeni model eklenince kendiliğinden gelir).
+  for (const alan of TOPLU_SECIM) {
+    const hedef = $(`[data-toplu="${alan}"]`), kaynak = $(`select[data-m="${alan}"]`);
+    if (!kaynak) continue;
+    hedef.innerHTML = '<option value="__">— değiştirme —</option>' + kaynak.innerHTML;
+    hedef.value = '__';
+  }
+  $('#toplu-sonuc').textContent = '';
+});
+$('#toplu-uygula').addEventListener('click', () => {
+  const kapsam = $('#toplu-kapsam').value;
+  const uyar = (m) => kapsam === 'hepsi' || m.tip === kapsam || (m.duvar || 'A') === kapsam;
+  let n = 0;
+  for (const m of proje.moduller) {
+    if (makineMi(m) || !uyar(m)) continue;
+    let degisti = false;
+    for (const alan of TOPLU_SECIM) {
+      const v = $(`[data-toplu="${alan}"]`).value;
+      if (v === '__' || m[alan] === v) continue;
+      if (alan === 'cam' && ['cekmece', 'yok'].includes(kapakTuru(m))) continue;
+      m[alan] = v; degisti = true;
+    }
+    for (const alan of ['d', 'h']) {
+      const v = parseFloat($(`[data-toplu="${alan}"]`).value);
+      if (Number.isFinite(v) && v > 0 && m[alan] !== v) { m[alan] = v; degisti = true; }
+    }
+    if (degisti) n++;
+  }
+  $('#toplu-sonuc').textContent = n ? `${n} modül değişti.` : 'Değişen modül yok.';
+  if (n) hesapla();
+});
 
 // ------------------------------------------------------------ proje dosyası
 

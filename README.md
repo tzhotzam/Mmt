@@ -346,6 +346,31 @@ tasarlar. Üst çubuktaki **Dolap tasarım →** bağlantısıyla (masaüstünde
   görselli müşteri teklifi.
 - **Görsel al:** 3B görünümden 2400 × 1350 JPEG (müşteriye gönderilecek).
 - **Geri al / yinele:** Ctrl+Z, Ctrl+Y.
+- **Çekmece ray sistemleri:** teleskopik bilyalı, alttan gizli (Tandem /
+  Quadro), Blum Tandembox, Legrabox, Samet AlphaBox. Kutu kesim ölçüleri
+  rayın formülüyle çıkar (metal yanlı sistemlerde yan kesilmez, taban ve
+  arka kesilir). Ray vida delikleri önden 37 mm, 32'lik sistemde CNC'de
+  delinir. Proje ve modül bazında seçilir.
+- **Yüzey işlemleri:** davlumbaz tablasına baca deliği, üst dolap altına LED
+  kanalı (ön yüz programında, ters yüz), kablo deliği, tesisat / priz
+  önündeki arkalığın otomatik oyulması.
+- **Taç ve ışık bandı:** üst ve boy dolapların üstüne taç, üst dolap altına
+  ışık bandı; kapak malzemesinden kesilir.
+- **Etiketler:** A4 (3 × 8) ya da etiket yazıcısı (100 × 50 rulo); QR kod,
+  barkod ya da ikisi; parça şeması (delik yerleri), "önce ön yüz programı"
+  uyarısı.
+- **Montaj föyü:** her modül bir sayfa: önden / yandan parça numaralı şema,
+  parça tablosu, modülün hırdavatı, adım adım montaj sırası.
+- **Toplu değişiklik:** bütün / alt / üst / boy dolaplara ya da bir duvara
+  kapak modeli, kulp, renk, ray, cam, derinlik, yükseklik tek seferde.
+- **Parça parça DXF (.zip):** her parça ayrı dosya (delik makinesi / CAD),
+  kenar delikleri KENAR_D…_Z… katmanında, ön yüz işi ayrı dosyada; parça
+  listesi CSV.
+- **3B DXF ve X-Ray:** 3B görünüm modül katmanlı 3DFACE olarak DXF'e
+  (AutoCAD, SketchUp); X-Ray gövdeyi saydam yapar, delikleri gösterir.
+- **Çift sefer kesim:** önce bütün parçalar alttan ince kabuk bırakılarak,
+  sonra tek turda kabuk alınır. Vakum küçük parçaları sonuna kadar tutar,
+  köprü gerekmez.
 - **Hırdavat ve maliyet:** minifix, menteşe, ray, kulp, ayak adetleri;
   levha ve bant fiyatından kaba maliyet.
 
@@ -395,6 +420,11 @@ node node_modules/electron/install.js   # npm 11 kurulum betiğini atladıysa
 npm start                         # geliştirirken aç
 npm run dist                      # dist/ altına kurulum + taşınabilir .exe
 ```
+
+**Mac:** GitHub Actions (`.github/workflows/mac.yml`) her güncellemede
+Apple Silicon ve Intel için `.dmg` üretir ve "mac-son" sürümüne koyar.
+İmzasızdır: ilk açılışta uygulamaya sağ tıklayıp **Aç** deyin (ya da Sistem
+Ayarları → Gizlilik ve Güvenlik → "Yine de aç").
 
 Çıktılar: `dist/CNC Panel Setup 1.0.0.exe` (kurulum) ve
 `dist/CNC-Panel-1.0.0-tasinabilir.exe` (kurulumsuz). İmzasızdır; ilk açılışta

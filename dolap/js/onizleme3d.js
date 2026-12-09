@@ -5,7 +5,7 @@ import { renkBul, KARO } from './renkler.js';
 import { KULP_RENKLERI } from './kulplar.js';
 import { makineMi, dolguMu } from './model.js';
 import { tezgahVar } from './mekan.js';
-import { izgara } from './kertme.js';
+import { izgara, harita } from './kertme.js';
 
 let THREE = null, OrbitControls = null;
 
@@ -23,7 +23,7 @@ async function yukle() {
 export async function olustur3d(kap, { secince, arkaPlan = 0x0b0e12 } = {}) {
   if (!(await yukle())) {
     kap.innerHTML = '<p class="bos">3B önizleme açılamadı (WebGL ya da three.js yok). Kesim listesi ve DXF çalışır.</p>';
-    return { guncelle() {}, ac() {}, ayar() {}, odakla() {}, goruntu() { return null; } };
+    return { guncelle() {}, ac() {}, ayar() {}, odakla() {}, goruntu() { return null; }, dxf3d() { return null; } };
   }
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -70,6 +70,12 @@ export async function olustur3d(kap, { secince, arkaPlan = 0x0b0e12 } = {}) {
   let sonCozum = null, sonProje = null, sonSecili = null;
 
   const kenarMat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 });
+  // X-Ray: gövde saydam, delikler görünür (kırmızı yüz deliği, mavi kenar deliği).
+  let xray = false;
+  const xrayMalz = new THREE.MeshStandardMaterial({ color: 0x8fb3d9, transparent: true, opacity: 0.13, depthWrite: false, roughness: 1 });
+  const delikMalz = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const kenarDelikMalz = new THREE.MeshBasicMaterial({ color: 0x3b82f6 });
+  const silindir = new THREE.CylinderGeometry(1, 1, 1, 10);
 
   /**
    * Yansımalar için basit bir oda ortamı: parlak kapaklar ancak etraflarını
@@ -207,6 +213,7 @@ export async function olustur3d(kap, { secince, arkaPlan = 0x0b0e12 } = {}) {
       arkalik: new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.9 }),
       tezgah: proje.tezgahRenk ? renkMalz(proje.tezgahRenk) : new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.35 }),
       ayak: new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.6 }),
+      metal: new THREE.MeshStandardMaterial({ color: 0x9ea3a8, metalness: 0.75, roughness: 0.35 }),
     };
   }
 
@@ -516,6 +523,77 @@ export async function olustur3d(kap, { secince, arkaPlan = 0x0b0e12 } = {}) {
     }
   }
 
+  /** X-Ray: parçanın deliklerini çizim koordinatından 3B'ye taşıyıp silindir koyar. */
+  const ON_HARITA = {
+    kapak: { x: 'y', xT: false, y: 'x', yT: false },
+    cekmeceOn: { x: 'x', xT: false, y: 'y', yT: false },
+  };
+  function delikIsaretle(mesh, p, k) {
+    const h = harita(p) || ON_HARITA[p.grup];
+    if (!h || (!p.delikler.length && !p.kenarDelik.length)) return;
+    const S = { x: 'sx', y: 'sy', z: 'sz' };
+    const ek = ['x', 'y', 'z'].find((e) => e !== h.x && e !== h.y);       // kalınlık ekseni
+    const mer = { x: k.x + k.sx / 2, y: k.y + k.sy / 2, z: k.z + k.sz / 2 };
+    const nokta = (dx, dy) => {
+      const v = { ...mer };
+      for (const [e, d] of [['x', dx], ['y', dy]]) {
+        const A = h[e];
+        v[A] = h[`${e}T`] ? k[A] + k[S[A]] - d : k[A] + d;
+      }
+      return v;
+    };
+    const koy = (v, eksen, r, uzun, malz) => {
+      const c = new THREE.Mesh(silindir, malz);
+      c.scale.set(r, Math.max(1, uzun), r);
+      if (eksen === 'x') c.rotation.z = Math.PI / 2;
+      else if (eksen === 'z') c.rotation.x = Math.PI / 2;
+      c.position.set(v.x - mer.x, v.y - mer.y, v.z - mer.z);
+      c.userData.isaret = true;
+      mesh.add(c);
+    };
+    for (const d of p.delikler) koy(nokta(d.x, d.y), ek, Math.max(2.5, d.cap / 2), (d.derinlik === 'gecer' ? k[S[ek]] : d.derinlik) + 1, delikMalz);
+    for (const kd of p.kenarDelik) {
+      const L = kd.derinlik;
+      const [v, eksen] = kd.kenar === 'x0' ? [nokta(L / 2, kd.konum), h.x]
+        : kd.kenar === 'x1' ? [nokta(p.boy - L / 2, kd.konum), h.x]
+          : kd.kenar === 'y0' ? [nokta(kd.konum, L / 2), h.y] : [nokta(kd.konum, p.en - L / 2), h.y];
+      koy(v, eksen, Math.max(2.5, kd.cap / 2), L, kenarDelikMalz);
+    }
+  }
+
+  /**
+   * Sahnenin 3B DXF'i (3DFACE): dolaplar modül modül katmanda (M1, M2 …),
+   * oda ODA katmanında. Eksen: X duvar boyunca, Y duvardan dışarı (−), Z yukarı.
+   */
+  function dxf3d() {
+    grup.updateMatrixWorld(true);
+    const o = ['0', 'SECTION', '2', 'ENTITIES'];
+    const katmanlar = new Set();
+    const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const n = (x) => (Math.round(x * 100) / 100).toString();
+    grup.traverse((obj) => {
+      if (!obj.isMesh || !obj.visible || obj.userData.isaret) return;
+      let a = obj, kat = 'ODA';
+      while (a) { if (a.userData?.katman) { kat = a.userData.katman; break; } a = a.parent; }
+      katmanlar.add(kat);
+      const g = obj.geometry, pos = g.attributes.position, ind = g.index;
+      const say = ind ? ind.count : pos.count;
+      for (let i = 0; i < say; i += 3) {
+        for (let j = 0; j < 3; j++) v[j].fromBufferAttribute(pos, ind ? ind.getX(i + j) : i + j).applyMatrix4(obj.matrixWorld);
+        o.push('0', '3DFACE', '8', kat);
+        const kose = [v[0], v[1], v[2], v[2]];
+        kose.forEach((p, j) => o.push(String(10 + j), n(p.x), String(20 + j), n(-p.z), String(30 + j), n(p.y)));
+      }
+    });
+    o.push('0', 'ENDSEC', '0', 'EOF');
+    const bas = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', String(katmanlar.size)];
+    let renk = 1;
+    for (const k of katmanlar) bas.push('0', 'LAYER', '2', k, '70', '0', '62', String((renk++ % 6) + 1), '6', 'CONTINUOUS');
+    bas.push('0', 'ENDTAB', '0', 'ENDSEC');
+    return [...bas, ...o].join('\r\n') + '\r\n';
+  }
+
   function temizle() {
     grup.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     sahne.remove(grup);
@@ -531,8 +609,9 @@ export async function olustur3d(kap, { secince, arkaPlan = 0x0b0e12 } = {}) {
     const mat = malzemeler(proje);
     odaCiz(proje);
 
-    for (const { m, konum, parcalar, cihazlar } of cozum.moduller) {
+    for (const { m, no, konum, parcalar, cihazlar } of cozum.moduller) {
       const mg = new THREE.Group();
+      mg.userData.katman = `M${no}`;
       mg.position.set(konum.x, konum.y, konum.z);
       mg.rotation.y = konum.rotY || 0;
       grup.add(mg);
@@ -546,7 +625,7 @@ export async function olustur3d(kap, { secince, arkaPlan = 0x0b0e12 } = {}) {
         const kapakMi = p.grup === 'kapak' || p.grup === 'cekmeceOn';
         if (kapakMi && !kapaklarGorunur) continue;
         if (p.malzeme === 'cam') continue;          // camı kapak kendisi çizer
-        const malz = p.renk ? renkMalz(p.renk) : mat[p.malzeme];
+        const malz = xray ? xrayMalz : p.renk ? renkMalz(p.renk) : mat[p.malzeme];
         let mesh;
         if (p.cam) mesh = camliKapak(p, k, malz, proje);
         else if (p.desen) mesh = desenliKapak(p, k, malz);
@@ -559,7 +638,8 @@ export async function olustur3d(kap, { secince, arkaPlan = 0x0b0e12 } = {}) {
             mesh.add(d);
           }
         } else mesh = kutu(k.sx, k.sy, k.sz, malz);
-        if (p.kulp) kulpEkle(mesh, p, k);
+        if (p.kulp && !xray) kulpEkle(mesh, p, k);
+        if (xray) delikIsaretle(mesh, p, k);
         kayit.mesh.push(mesh);
         const h = p.hareket;
         if (h?.tip === 'devril') {
@@ -705,12 +785,13 @@ export async function olustur3d(kap, { secince, arkaPlan = 0x0b0e12 } = {}) {
   return {
     guncelle,
     ac(o) { oran = o; uygula(); },
-    ayar({ kapaklar }) {
-      if (kapaklar !== undefined && kapaklar !== kapaklarGorunur) {
-        kapaklarGorunur = kapaklar;
-        if (sonCozum) guncelle(sonCozum, sonProje, sonSecili);
-      }
+    ayar({ kapaklar, xray: x }) {
+      let degisti = false;
+      if (kapaklar !== undefined && kapaklar !== kapaklarGorunur) { kapaklarGorunur = kapaklar; degisti = true; }
+      if (x !== undefined && x !== xray) { xray = x; kenarMat.opacity = x ? 0.6 : 0.28; degisti = true; }
+      if (degisti && sonCozum) guncelle(sonCozum, sonProje, sonSecili);
     },
+    dxf3d,
     odakla() { sonOdak(); },
     /**
      * Müşteriye gösterilecek resim: seçim çerçevesi gizlenir, sahne verilen
