@@ -66,6 +66,7 @@ export async function olustur(kap) {
   sahne.add(grup);
   let pivot = null, yonIsareti = -1, oran = 0;
   let ilk = true;
+  let altB = ALT_BOSLUK;
 
   function ortam() {
     const oda = new THREE.Scene();
@@ -224,7 +225,7 @@ export async function olustur(kap) {
     const g = new THREE.Group();
     const mz = metalMalz(k.kol.renk);
     const s = Math.sign(z);
-    const y = KOL_YUKSEKLIK - ALT_BOSLUK;
+    const y = KOL_YUKSEKLIK - altB;
     const rozet = (yy, kare, r = 26, d = 9) => {
       const m = kare
         ? new THREE.Mesh(new THREE.BoxGeometry(2 * r, 2 * r, d), mz)
@@ -289,6 +290,7 @@ export async function olustur(kap) {
     grup = new THREE.Group();
     sahne.add(grup);
     const h = kapiHesapla(k);
+    altB = h.altBosluk ?? ALT_BOSLUK;
     const malz = yuzeyMalz(k.renk);
     const T = h.T, KA = KASA_KALINLIK;
 
@@ -332,7 +334,7 @@ export async function olustur(kap) {
     const W = k.olcu.w;
     const kz = T / 2 - 5 - KANAT_KALINLIK / 2;      // kanat merkezinin z'si
     pivot = new THREE.Object3D();
-    pivot.position.set(sol ? -W / 2 : W / 2, ALT_BOSLUK, T / 2 - 5);
+    pivot.position.set(sol ? -W / 2 : W / 2, altB, T / 2 - 5);
     const kan = kanat(k, h, malz);
     kan.position.set(sol ? W / 2 : -W / 2, 0, kz - (T / 2 - 5));
     pivot.add(kan);

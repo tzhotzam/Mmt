@@ -8,7 +8,9 @@
 import {
   KAPI_MODELLERI, RENKLER, PERVAZLAR, PERVAZ_ENLERI, METAL_RENKLER, MENTESELER, KOLLAR, KILITLER,
   STANDART_GENISLIK, STANDART_YUKSEKLIK, varsayilanKapi, kapiBirlestir, renkBul, kapiHesapla, kanatDeseni, kanatLevhasi,
+  OLCU_PAYLARI, listeSenkron, satirSec, isHesapla,
 } from './kapiModel.js';
+import { isEmriHtml, isEmriCsv } from './isEmri.js';
 import { olustur } from './kapi3d.js';
 import { levhaGcode, CNC_VARSAYILAN, POSTLAR, sureYaz } from '../../dolap/js/gcode.js';
 import { levhaDxf } from '../../dolap/js/dxf.js';
@@ -123,16 +125,20 @@ function kilitSvg(model, hex) {
 // ------------------------------------------------------------ hesap ve çizim
 
 let hesap = null;
+let isHesap = null;
 function hesapla() {
   kapi = kapiBirlestir(kapi);
+  listeSenkron(kapi);
   hesap = kapiHesapla(kapi);
+  isHesap = isHesapla(kapi);
   uc?.guncelle(kapi);
   if (!baglanti) yaz(ANAHTAR, JSON.stringify(kapi));
   const gizli = oku(FIYAT) === '0';
   $('.fiyat').hidden = gizli;
   $('#fiyat-gizle').textContent = gizli ? 'Fiyatı göster' : 'Gizle';
-  $('#fiyat').textContent = para(hesap.toplam);
-  $('#fiyat-not').textContent = kapi.adet > 1 ? `${kapi.adet} kapı · KDV dahil` : 'Fiyat (KDV dahil)';
+  $('#fiyat').textContent = para(isHesap.toplam);
+  $('#fiyat-not').textContent = kapi.liste.length > 1 ? `${kapi.liste.length} satır · ${isHesap.adet} kapı · KDV dahil`
+    : kapi.adet > 1 ? `${kapi.adet} kapı · KDV dahil` : 'Fiyat (KDV dahil)';
   ciz();
   if ($('#detay-pencere').open) detayCiz();
 }
@@ -146,7 +152,7 @@ function seciliAd() {
     case 'mentese': return `${MENTESELER[kapi.mentese.model].ad} ${metal(kapi.mentese.renk)}`;
     case 'kol': return `${KOLLAR[kapi.kol.model].ad} · ${metal(kapi.kol.renk)}`;
     case 'kilit': return KILITLER[kapi.kilit].ad;
-    case 'olcu': return `${kapi.olcu.w} × ${kapi.olcu.h} mm`;
+    case 'olcu': return kapi.olcu.giris === 'net' ? `Net ${mm(kapi.olcu.en)} × ${mm(kapi.olcu.boy)} mm` : `Kanat ${mm(kapi.olcu.w)} × ${mm(kapi.olcu.h)} mm`;
     default: return '';
   }
 }
@@ -269,32 +275,98 @@ function kilitCiz(kap) {
 }
 
 function olcuCiz(kap) {
-  ciplar(kap, 'Kanat genişliği', [...STANDART_GENISLIK.map((w) => [w, `${w}`]), ['ozel', 'Özel']], STANDART_GENISLIK.includes(kapi.olcu.w) ? kapi.olcu.w : 'ozel', (w) => {
-    if (w !== 'ozel') { kapi.olcu.w = w; hesapla(); } else $('#olcu-w')?.focus();
+  const o = kapi.olcu, py = kapi.pay, net = o.giris === 'net';
+  const enDus = py.kasaUst + py.kanatEn, boyDus = py.kasaBoy + py.kanatBoy;
+  ciplar(kap, 'Hangi ölçüyü yazıyorsunuz?', [['net', 'Net ölçü (kasa yeri)'], ['kanat', 'Kanat ölçüsü']], o.giris, (g) => { o.giris = g; hesapla(); });
+  const kanatAyarla = (a, v) => {
+    if (!net) o[a] = v;
+    else if (a === 'w') o.en = v + enDus;
+    else o.boy = v + boyDus;
+    hesapla();
+  };
+  ciplar(kap, 'Standart kanat genişliği', [...STANDART_GENISLIK.map((w) => [w, `${w}`]), ['ozel', 'Özel']], STANDART_GENISLIK.includes(o.w) ? o.w : 'ozel', (w) => {
+    if (w !== 'ozel') kanatAyarla('w', w); else $('#olcu-a')?.focus();
   });
-  ciplar(kap, 'Kanat yüksekliği', [...STANDART_YUKSEKLIK.map((h) => [h, `${h}`]), ['ozel', 'Özel']], STANDART_YUKSEKLIK.includes(kapi.olcu.h) ? kapi.olcu.h : 'ozel', (h) => {
-    if (h !== 'ozel') { kapi.olcu.h = h; hesapla(); } else $('#olcu-h')?.focus();
+  ciplar(kap, 'Standart kanat yüksekliği', [...STANDART_YUKSEKLIK.map((h) => [h, `${h}`]), ['ozel', 'Özel']], STANDART_YUKSEKLIK.includes(o.h) ? o.h : 'ozel', (h) => {
+    if (h !== 'ozel') kanatAyarla('h', h); else $('#olcu-b')?.focus();
   });
+  const [a, b] = net ? ['en', 'boy'] : ['w', 'h'];
+  const [ea, eb] = net ? [enDus, boyDus] : [0, 0];
   const sat = document.createElement('div');
   sat.className = 'olcu-satir';
   sat.innerHTML = `
-    <label>Genişlik (mm)<input id="olcu-w" type="number" inputmode="numeric" min="500" max="1200" step="5" value="${kapi.olcu.w}"></label>
-    <label>Yükseklik (mm)<input id="olcu-h" type="number" inputmode="numeric" min="1700" max="2600" step="5" value="${kapi.olcu.h}"></label>
-    <label>Duvar kalınlığı (mm)<input id="olcu-d" type="number" inputmode="numeric" min="80" max="400" step="5" value="${kapi.olcu.duvar}"></label>`;
+    <label>${net ? 'Net en' : 'Kanat genişliği'} (mm)<input id="olcu-a" type="number" inputmode="decimal" min="${500 + ea}" max="${1200 + ea}" step="1" value="${o[a]}"></label>
+    <label>${net ? 'Net boy' : 'Kanat yüksekliği'} (mm)<input id="olcu-b" type="number" inputmode="decimal" min="${1700 + eb}" max="${2600 + eb}" step="1" value="${o[b]}"></label>
+    <label>${net ? 'Der (duvar)' : 'Duvar kalınlığı'} (mm)<input id="olcu-d" type="number" inputmode="numeric" min="80" max="400" step="1" value="${o.duvar}"></label>`;
   kap.appendChild(sat);
-  for (const [id, alan] of [['#olcu-w', 'w'], ['#olcu-h', 'h'], ['#olcu-d', 'duvar']]) {
-    sat.querySelector(id).addEventListener('change', (e) => { kapi.olcu[alan] = Number(e.target.value); hesapla(); });
+  for (const [id, alan] of [['#olcu-a', a], ['#olcu-b', b], ['#olcu-d', 'duvar']]) {
+    sat.querySelector(id).addEventListener('change', (e) => { o[alan] = Number(String(e.target.value).replace(',', '.')); hesapla(); });
   }
-  ciplar(kap, 'Menteşe tarafı (kapıya karşıdan bakınca)', [['sol', 'Solda'], ['sag', 'Sağda']], kapi.yon, (y) => { kapi.yon = y; hesapla(); });
+  ciplar(kap, 'Menteşe tarafı (kapıya karşıdan bakınca)', [['sol', 'Sol'], ['sag', 'Sağ']], kapi.yon, (y) => { kapi.yon = y; hesapla(); });
+  const satir = kapi.liste[kapi.aktif];
+  ciplar(kap, 'Kanat', [['dolu', 'Dolu'], ['camli', 'Camlı']], satir?.cam ? 'camli' : 'dolu', (v) => { if (satir) satir.cam = v === 'camli'; hesapla(); });
   const adet = document.createElement('div');
   adet.className = 'olcu-satir';
   adet.innerHTML = `<span class="ara-baslik" style="margin:0">Adet</span><span class="sayac"><button type="button" data-a="-1" aria-label="Azalt">−</button><b>${kapi.adet}</b><button type="button" data-a="1" aria-label="Artır">+</button></span>`;
-  for (const b of adet.querySelectorAll('button')) b.addEventListener('click', () => { kapi.adet = Math.max(1, kapi.adet + Number(b.dataset.a)); hesapla(); });
+  for (const bt of adet.querySelectorAll('button')) bt.addEventListener('click', () => { kapi.adet = Math.max(1, kapi.adet + Number(bt.dataset.a)); hesapla(); });
   kap.appendChild(adet);
+
+  const u = hesap.uretim;
   const bilgi = document.createElement('div');
-  bilgi.className = 'bilgi-kutu';
-  bilgi.innerHTML = `Duvar kaba açıklığı: <b>${mm(hesap.kabaGen)} × ${mm(hesap.kabaYuk)} mm</b><br>Kasa iç açıklığı: ${mm(hesap.icGen)} × ${mm(hesap.icYuk)} mm`;
+  bilgi.className = 'bilgi-kutu uretim';
+  bilgi.innerHTML = `
+    <b class="u-bas">Üretim ölçüleri</b>
+    <table><tbody>
+      <tr><td>Kanat net</td><td><b>${mm(u.kanat.en)} × ${mm(u.kanat.boy)}</b></td></tr>
+      <tr><td>Kanat ebatlama</td><td>${mm(u.ebatlama.en)} × ${mm(u.ebatlama.boy)}</td></tr>
+      <tr><td>Kanat kaba</td><td>${mm(u.kaba.en)} × ${mm(u.kaba.boy)}</td></tr>
+      <tr><td>Kasa üst</td><td><b>${mm(u.kasaUst)}</b> · ${kapi.adet} adet</td></tr>
+      <tr><td>Kasa boy</td><td><b>${mm(u.kasaBoy)}</b> · ${2 * kapi.adet} adet · der ${mm(u.kasaDer)}</td></tr>
+      <tr><td>Pervaz boy</td><td>${mm(u.pervazBoy)} · ${4 * kapi.adet} adet</td></tr>
+      <tr><td>Pervaz üst</td><td>${mm(u.pervazUst)} · ${2 * kapi.adet} adet</td></tr>
+      ${net ? `<tr><td>Net ölçü</td><td>${mm(o.en)} × ${mm(o.boy)}</td></tr>` : `<tr><td>Duvar kaba açıklığı</td><td>${mm(hesap.kabaGen)} × ${mm(hesap.kabaYuk)}</td></tr>`}
+    </tbody></table>
+    <small>Paylar: kasa üst −${mm(py.kasaUst)}, kasa boy −${mm(py.kasaBoy)}, kanat en −${mm(py.kanatEn)}, boy −${mm(py.kanatBoy)} · Detay → Ölçü payları'ndan değişir.</small>`;
   kap.appendChild(bilgi);
+
+  // İş emri satırları: her satır bir ölçü (model ve renk ortak).
+  const ie = document.createElement('div');
+  ie.className = 'is-satirlar';
+  ie.innerHTML = `
+    <p class="ara-baslik">İş emri satırları</p>
+    <div class="tablo-kap"><table>
+      <thead><tr><th>#</th><th>${net ? 'Net ölçü' : 'Kanat'}</th><th>Yön</th><th>Kanat</th><th class="sayi">Adet</th></tr></thead>
+      <tbody>${isHesap.satirlar.map((x, i) => `<tr data-i="${i}" class="${i === kapi.aktif ? 'secili' : ''}" tabindex="0">
+        <td>${x.no}</td><td>${x.s.giris === 'net' ? `${mm(x.s.en)} × ${mm(x.s.boy)}` : `${mm(x.s.w)} × ${mm(x.s.h)}`}</td>
+        <td>${x.k.yon === 'sag' ? 'Sağ' : 'Sol'}</td><td>${x.s.cam ? 'Camlı' : 'Dolu'}</td><td class="sayi">${x.k.adet}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="4">Toplam · sağ ${isHesap.sag} · sol ${isHesap.sol}</td><td class="sayi">${isHesap.adet}</td></tr></tfoot>
+    </table></div>
+    <div class="dugmeler">
+      <button type="button" id="satir-ekle" class="koyu">+ Yeni ölçü satırı</button>
+      ${kapi.liste.length > 1 ? '<button type="button" id="satir-sil">Seçili satırı sil</button>' : ''}
+      <button type="button" id="is-emri-ac">İş emri yazdır</button>
+    </div>
+    <p class="not">Satıra dokunup seçin; yukarıdaki ölçü, yön, kanat ve adet o satıra yazılır.</p>`;
+  kap.appendChild(ie);
+  for (const tr of ie.querySelectorAll('tr[data-i]')) {
+    const sec = () => { satirSec(kapi, Number(tr.dataset.i)); hesapla(); };
+    tr.addEventListener('click', sec);
+    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sec(); } });
+  }
+  ie.querySelector('#satir-ekle').addEventListener('click', () => {
+    kapi.liste.push({ ...kapi.liste[kapi.aktif] });
+    satirSec(kapi, kapi.liste.length - 1);
+    hesapla();
+    bildir(`${kapi.liste.length}. satır eklendi: ölçüsünü yazın.`);
+    $('#olcu-a')?.focus();
+  });
+  ie.querySelector('#satir-sil')?.addEventListener('click', () => {
+    if (!confirm(`${kapi.aktif + 1}. satır silinsin mi?`)) return;
+    kapi.liste.splice(kapi.aktif, 1);
+    satirSec(kapi, Math.min(kapi.aktif, kapi.liste.length - 1));
+    hesapla();
+  });
+  ie.querySelector('#is-emri-ac').addEventListener('click', isEmriYazdir);
 }
 
 // ------------------------------------------------------------ detay: ölçü, kesim, fiyat, CNC
@@ -313,36 +385,55 @@ function cncAyar() {
   };
 }
 
+const PAY_ADLARI = {
+  kasaUst: 'Kasa üst (net en −)', kasaBoy: 'Kasa boy (net boy −)', kanatEn: 'Kanat en (kasa üst −)', kanatBoy: 'Kanat boy (kasa boy −)',
+  ebatlama: 'Ebatlama (kanat −)', kaba: 'Kaba (kanat +)', kasaKalinlik: 'Kasa kalınlığı',
+};
+const IS_ALANLARI = [
+  ['projeNo', 'Proje no', 'text'], ['iletisim', 'İletişim', 'tel'], ['adres', 'Adres', 'text'], ['teslim', 'Teslim tarihi', 'date'],
+  ['kasaModel', 'Kasa model', 'text'], ['contaRenk', 'Conta rengi', 'text'],
+];
+
 function detayCiz() {
   const h = hesap;
   const k = kapi;
+  const is = isHesap;
+  const u = h.uretim;
   const cnc = cncAyar();
   const desenVar = h.desen.cepler.length + h.desen.kanallar.length > 0;
   const on = desenVar ? levhaGcode(kanatLevhasi(k, 'on'), 40, cnc, { yuz: 'on', baslik: `${k.ad} kanat deseni` }) : null;
   const kes = levhaGcode(kanatLevhasi(k, 'arka'), 40, cnc, { baslik: `${k.ad} kanat kesim` });
   const uyari = [...new Set([...(on?.uyarilar || []), ...kes.uyarilar])];
+  const cok = k.liste.length > 1;
   $('#detay-icerik').innerHTML = `
-    <h3>Ölçüler</h3>
-    <div class="bilgi-kutu">Kanat <b>${mm(h.W)} × ${mm(h.H)} × 40 mm</b> · ${kac(KAPI_MODELLERI[k.model].kod)} ${kac(KAPI_MODELLERI[k.model].ad)} · ${kac(renkBul(k.renk).ad)}<br>
-      Duvar kaba açıklığı <b>${mm(h.kabaGen)} × ${mm(h.kabaYuk)} mm</b> · duvar ${mm(h.T)} mm · menteşe ${k.yon === 'sol' ? 'solda' : 'sağda'}<br>
+    <h3>Ölçüler${cok ? ` · seçili satır (${k.aktif + 1}.)` : ''}</h3>
+    <div class="bilgi-kutu">${k.olcu.giris === 'net' ? `Net ölçü <b>${mm(k.olcu.en)} × ${mm(k.olcu.boy)} mm</b> · der ${mm(h.T)} mm<br>` : ''}
+      Kanat net <b>${mm(u.kanat.en)} × ${mm(u.kanat.boy)} × 40 mm</b> · ebatlama ${mm(u.ebatlama.en)} × ${mm(u.ebatlama.boy)} · kaba ${mm(u.kaba.en)} × ${mm(u.kaba.boy)}<br>
+      Kasa üst <b>${mm(u.kasaUst)}</b> · kasa boy <b>${mm(u.kasaBoy)}</b> · pervaz boy ${mm(u.pervazBoy)} · pervaz üst ${mm(u.pervazUst)}<br>
+      ${kac(KAPI_MODELLERI[k.model].kod)} ${kac(KAPI_MODELLERI[k.model].ad)} · ${kac(renkBul(k.renk).ad)} · menteşe ${k.yon === 'sol' ? 'solda' : 'sağda'}<br>
       Menteşe alttan ${h.menteseler.map(mm).join(' / ')} mm · kol ekseni yerden 1000 mm, aks 50 mm</div>
-    <h3>Fiyat</h3>
+    <div class="dugmeler yazdirma-yok" style="margin-top:10px">
+      <button type="button" id="ie-yazdir" class="koyu">İş emri yazdır / PDF</button>
+      <button type="button" id="ie-csv">İş emri (Excel CSV)</button>
+    </div>
+    <h3>Fiyat${cok ? ` · ${k.liste.length} satır, ${is.adet} kapı` : ''}</h3>
     <div class="tablo-kap"><table><tbody>
-      ${h.kalem.map((x) => `<tr><td>${kac(x.ad)}</td><td class="sayi">${para(x.tutar)}</td></tr>`).join('')}
+      ${cok ? is.satirlar.map((x) => `<tr><td>${x.no}. ${x.s.giris === 'net' ? `${mm(x.s.en)} × ${mm(x.s.boy)}` : `${mm(x.s.w)} × ${mm(x.s.h)}`} · ${x.k.yon === 'sag' ? 'sağ' : 'sol'} · ${x.s.cam ? 'camlı' : 'dolu'} · ${x.k.adet} × ${para(x.birim)}</td><td class="sayi">${para(x.tutar)}</td></tr>`).join('')
+        : h.kalem.map((x) => `<tr><td>${kac(x.ad)}</td><td class="sayi">${para(x.tutar)}</td></tr>`).join('')}
     </tbody><tfoot>
-      ${k.adet > 1 ? `<tr><td>Bir kapı</td><td class="sayi">${para(h.birim)}</td></tr>` : ''}
-      <tr><td>Toplam${k.adet > 1 ? ` (${k.adet} kapı)` : ''} · KDV dahil</td><td class="sayi">${para(h.toplam)}</td></tr>
+      ${!cok && k.adet > 1 ? `<tr><td>Bir kapı</td><td class="sayi">${para(is.satirlar[0].birim)}</td></tr>` : ''}
+      <tr><td>Toplam${is.adet > 1 ? ` (${is.adet} kapı)` : ''} · KDV dahil</td><td class="sayi">${para(is.toplam)}</td></tr>
     </tfoot></table></div>
-    <h3>Kesim listesi</h3>
+    <h3>Kesim listesi${cok ? ' (bütün satırlar)' : ''}</h3>
     <div class="tablo-kap"><table>
       <thead><tr><th>Parça</th><th class="sayi">Adet</th><th class="sayi">Boy</th><th class="sayi">En</th><th class="sayi">Kal.</th><th>Not</th></tr></thead>
-      <tbody>${h.kesim.map((s) => `<tr><td>${kac(s.ad)}</td><td class="sayi">${s.adet}</td><td class="sayi">${mm(s.boy)}</td><td class="sayi">${mm(s.en)}</td><td class="sayi">${mm(s.kalinlik)}</td><td>${kac(s.not)}</td></tr>`).join('')}</tbody>
+      <tbody>${is.kesim.map((s) => `<tr><td>${kac(s.ad)}</td><td class="sayi">${s.adet}</td><td class="sayi">${mm(s.boy)}</td><td class="sayi">${mm(s.en)}</td><td class="sayi">${mm(s.kalinlik)}</td><td>${kac(s.not)}</td></tr>`).join('')}</tbody>
     </table></div>
     <h3>Hırdavat</h3>
     <div class="tablo-kap"><table><tbody>
-      ${h.hirdavat.map((x) => `<tr><td>${kac(x.ad)}</td><td class="sayi">${String(x.adet).replace('.', ',')} ${x.birim || 'adet'}</td></tr>`).join('')}
+      ${is.hirdavat.map((x) => `<tr><td>${kac(x.ad)}</td><td class="sayi">${String(x.adet).replace('.', ',')} ${x.birim || 'adet'}</td></tr>`).join('')}
     </tbody></table></div>
-    <h3 class="yazdirma-yok">CNC (kanat)</h3>
+    <h3 class="yazdirma-yok">CNC (kanat${cok ? `, seçili satır: ${mm(u.kanat.en)} × ${mm(u.kanat.boy)}` : ''})</h3>
     <div class="dugmeler yazdirma-yok">
       <select id="cnc-post" aria-label="Kontrol ünitesi">${Object.entries(POSTLAR).map(([id, p]) => `<option value="${id}"${id === cnc.post ? ' selected' : ''}>${kac(p.ad)}</option>`).join('')}</select>
       ${desenVar ? `<button type="button" id="g-desen" class="koyu">Desen G-code · ${sureYaz(on.sure)}</button>` : ''}
@@ -352,6 +443,19 @@ function detayCiz() {
     </div>
     <p class="dp-not yazdirma-yok">${desenVar ? 'Sıra: kanat ön yüzü yukarıda <b>desen programı</b> → kanadı boyuna çevir → aynı desen programı (desen simetrik) → <b>kesim programı</b>. ' : ''}Takımlar: T1 Ø6 freze, T2 Ø20 cep frezesi, T3 V freze, T4 kapak profil bıçağı. Menteşe yuvası ve kilit cebi kanat kenarına açılır (kenar işlemi).</p>
     ${uyari.length ? `<p class="dp-not yazdirma-yok">⚠ ${uyari.map(kac).join('<br>⚠ ')}</p>` : ''}
+    <h3 class="yazdirma-yok">İş emri bilgileri</h3>
+    <div class="olcu-satir yazdirma-yok">
+      <label class="alan">Müşteri<input type="text" data-ie-ust="musteri" value="${kac(k.musteri)}"></label>
+      ${IS_ALANLARI.map(([a, ad, t]) => `<label class="alan">${ad}<input type="${t}" data-ie="${a}" value="${kac(k.isEmri[a])}"></label>`).join('')}
+      <label class="alan">Dolu birim fiyat (boşsa hesap)<input type="number" min="0" data-ie-sayi="doluFiyat" value="${k.isEmri.doluFiyat || ''}"></label>
+      <label class="alan">Camlı birim fiyat (boşsa hesap)<input type="number" min="0" data-ie-sayi="camliFiyat" value="${k.isEmri.camliFiyat || ''}"></label>
+    </div>
+    <label class="alan yazdirma-yok">Notlar (her satır bir madde)<textarea data-ie="not" rows="3">${kac(k.isEmri.not)}</textarea></label>
+    <h3 class="yazdirma-yok">Ölçü payları (mm)</h3>
+    <div class="olcu-satir yazdirma-yok">
+      ${Object.keys(OLCU_PAYLARI).map((a) => `<label class="alan">${PAY_ADLARI[a]}<input type="number" step="0.1" data-pay="${a}" value="${k.pay[a]}"></label>`).join('')}
+    </div>
+    <div class="dugmeler yazdirma-yok"><button type="button" id="pay-sifirla">Payları atölye varsayılanına döndür</button></div>
     <h3 class="yazdirma-yok">Fiyat ayarları (₺, KDV dahil)</h3>
     <div class="olcu-satir yazdirma-yok">
       <label class="alan">Düz kanat<input type="number" data-fiyat="kanat" value="${k.fiyat.kanat}"></label>
@@ -359,7 +463,7 @@ function detayCiz() {
       <label class="alan">Pervaz (m, bir yüz)<input type="number" data-fiyat="pervazM" value="${k.fiyat.pervazM}"></label>
       <label class="alan">Montaj<input type="number" data-fiyat="montaj" value="${k.fiyat.montaj}"></label>
     </div>
-    <div class="dugmeler yazdirma-yok"><button type="button" id="yazdir" class="koyu">Yazdır / PDF</button></div>`;
+    <div class="dugmeler yazdirma-yok"><button type="button" id="yazdir">Bu sayfayı yazdır</button></div>`;
   const post = POSTLAR[cnc.post] || POSTLAR.ncstudio;
   const dosya = (ek) => `${(k.ad || 'kapi').replace(/[^\p{L}\p{N}]+/gu, '_')}_${k.olcu.w}x${k.olcu.h}_${ek}`;
   $('#cnc-post').addEventListener('change', (e) => { yaz(CNC, JSON.stringify({ ...cnc, post: e.target.value })); detayCiz(); });
@@ -367,15 +471,54 @@ function detayCiz() {
   $('#g-kesim').addEventListener('click', () => indir(dosya(`KESIM.${post.uzanti}`), kes.metin));
   $('#d-desen')?.addEventListener('click', () => indir(dosya('DESEN.dxf'), levhaDxf(kanatLevhasi(k, 'on'), { yuz: 'on' })));
   $('#d-kesim').addEventListener('click', () => indir(dosya('KESIM.dxf'), levhaDxf(kanatLevhasi(k, 'arka'))));
-  $('#yazdir').addEventListener('click', () => window.print());
+  $('#yazdir').addEventListener('click', () => { document.body.classList.remove('is-emri-yazdir'); window.print(); });
+  $('#ie-yazdir').addEventListener('click', isEmriYazdir);
+  $('#ie-csv').addEventListener('click', () => indir(`${isEmriDosya()}.csv`, isEmriCsv(k), 'text/csv;charset=utf-8'));
+  $('#pay-sifirla').addEventListener('click', () => { k.pay = { ...OLCU_PAYLARI }; hesapla(); });
   for (const el of $$('[data-fiyat]')) {
     el.addEventListener('change', () => { k.fiyat[el.dataset.fiyat] = Math.max(0, Number(el.value) || 0); hesapla(); });
   }
+  for (const el of $$('[data-pay]')) {
+    el.addEventListener('change', () => { k.pay[el.dataset.pay] = Number(String(el.value).replace(',', '.')) || 0; hesapla(); });
+  }
+  for (const el of $$('[data-ie]')) el.addEventListener('change', () => { k.isEmri[el.dataset.ie] = el.value; hesapla(); });
+  for (const el of $$('[data-ie-sayi]')) el.addEventListener('change', () => { k.isEmri[el.dataset.ieSayi] = Math.max(0, Number(el.value) || 0); hesapla(); });
+  $('[data-ie-ust]').addEventListener('change', (e) => { k.musteri = e.target.value; hesapla(); });
 }
 
-function indir(ad, metin) {
+function isEmriDosya() {
+  const ad = [kapi.musteri, kapi.isEmri.projeNo].filter(Boolean).join('_') || 'kapi';
+  return `IS_EMRI_${ad.replace(/[^\p{L}\p{N}]+/gu, '_')}`;
+}
+
+/** İş emrini A4 yatay olarak yazdırır (PDF'e kaydetmek için de). */
+function isEmriYazdir() {
+  let kutu = $('#is-emri-baski');
+  if (!kutu) {
+    kutu = document.createElement('div');
+    kutu.id = 'is-emri-baski';
+    document.body.appendChild(kutu);
+  }
+  kutu.innerHTML = isEmriHtml(kapi);
+  const pencere = $('#detay-pencere');
+  const acikti = pencere.open;
+  if (acikti) pencere.close();
+  document.body.classList.add('is-emri-yazdir');
+  const eskiBaslik = document.title;
+  document.title = isEmriDosya();
+  const bitir = () => {
+    document.body.classList.remove('is-emri-yazdir');
+    kutu.innerHTML = '';
+    document.title = eskiBaslik;
+    if (acikti && !pencere.open) { detayCiz(); pencere.showModal(); }
+  };
+  window.addEventListener('afterprint', bitir, { once: true });
+  window.print();
+}
+
+function indir(ad, metin, tur = 'text/plain') {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([metin], { type: 'text/plain' }));
+  a.href = URL.createObjectURL(new Blob([metin], { type: tur }));
   a.download = ad;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);

@@ -401,9 +401,30 @@ Ayrı kurulan iç kapı uygulaması. Telefonda adım adım:
 - **Menteşe:** yaprak ya da gizli; **kol:** düz, kare rozet, ince, kavisli,
   topuz; **kilit:** manyetik, WC (dışta gösterge, içte mandal), silindirli;
   metal rengi mat siyah, saten nikel, krom, altın, bronz.
-- **Ölçü:** kanat genişliği / yüksekliği (standart ya da özel), duvar
-  kalınlığı, menteşe tarafı, adet. Duvar kaba açıklığı ve kasa iç açıklığı
-  hesaplanır.
+- **Ölçü:** **net ölçü** (en × boy × der) yazılır, gerisini program düşer;
+  istenirse doğrudan kanat ölçüsü de yazılır. Menteşe tarafı (sağ / sol),
+  dolu / camlı, adet.
+
+**Net ölçüden üretim ölçüsü** (atölyenin Excel iş emrindeki formüller; paylar
+☰ → Ölçü payları'ndan değişir):
+
+| Ölçü | Formül (varsayılan pay) | 810 × 2007 için |
+|---|---|---|
+| Kasa üst | net en − 3 | 807 (1 adet) |
+| Kasa boy | net boy − 2 | 2005 (2 adet) |
+| Kanat net | kasa üst − 7 × kasa boy − 5 | 800 × 2000 |
+| Kanat ebatlama | kanat − 0,2 | 799,8 × 1999,8 |
+| Kanat kaba | kanat + 1,3 | 801,3 × 2001,3 |
+| Pervaz boy | kasa boy + pervaz eni (dıştan) | 2085 (4 adet) |
+| Pervaz üst | kasa üst (içten) | 807 (2 adet) |
+
+**İş emri:** ölçü adımında birden çok satır (her satır bir ölçü, yön, dolu /
+camlı, adet; model ve renk ortak). **İş emri yazdır** Excel'deki düzende A4
+yatay sayfa verir (müşteri, adres, proje no, teslim, kanat / pervaz / kasa
+modeli, renk, conta; satır satır net, kaba, ebatlama, kanat net, kasa, pervaz;
+sağ / sol toplamı, notlar, dolu / camlı iş tutarı, onay); **Excel CSV** aynı
+tabloyu verir. Dolu / camlı birim fiyat girilirse o, girilmezse hesaplanan
+fiyat kullanılır. Eski kayıtlar kanat ölçüsüyle açılır.
 
 3B'de kapı kasası, iki yüzde pervaz, iki yüzü desenli kanat, menteşe, kol ve
 kilit görünür; kapı açılıp kapanır. Fiyat altta (gizlenebilir); **Gönder**
@@ -877,6 +898,7 @@ kapi/                 Kapı Tasarla (ayrı uygulama)
   js/kapiModel.js     modeller, renk, pervaz, aksesuar; ölçü, kesim, fiyat, kanat parçası
   js/kapi3d.js        3B: duvar, kasa, pervaz, desenli kanat, menteşe, kol, kilit
   js/kapi.js          arayüz: adımlar, bağlantı, detay penceresi (CNC çıktısı)
+  js/isEmri.js        iş emri: A4 yatay yazdırma sayfası ve Excel CSV
   js/renkler.js       renk kataloğu (Kastamonu Entegre dekorları + genel)
   js/govde.js         modül → parçalar: ölçü, bant, delik, 3B kutu
   js/yerlesim.js      dikdörtgen levha yerleşimi (MaxRects)

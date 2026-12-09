@@ -83,6 +83,15 @@ export const KILITLER = {
 export const STANDART_GENISLIK = [700, 750, 800, 850, 900];
 export const STANDART_YUKSEKLIK = [1950, 2000, 2050, 2100];
 
+/**
+ * Atölyenin iş emri payları (mm). Ölçülen net ölçüden:
+ *   kasa üst = net en − kasaUst,  kasa boy = net boy − kasaBoy
+ *   kanat net = kasa üst − kanatEn  ×  kasa boy − kanatBoy
+ *   kanat ebatlama = kanat net − ebatlama,  kanat kaba = kanat net + kaba
+ * Varsayılanlar atölyenin Excel iş emrindeki formüllerdir.
+ */
+export const OLCU_PAYLARI = { kasaUst: 3, kasaBoy: 2, kanatEn: 7, kanatBoy: 5, ebatlama: 0.2, kaba: 1.3, kasaKalinlik: 35 };
+
 export function varsayilanKapi() {
   return {
     ad: 'İç kapı',
@@ -93,9 +102,17 @@ export function varsayilanKapi() {
     mentese: { model: 'yaprak', renk: 'siyah' },
     kol: { model: 'duz', renk: 'siyah' },
     kilit: 'manyetik',
-    olcu: { w: 800, h: 2000, duvar: 200 },
+    // giris: 'net' → en/boy ölçülen net ölçüdür, kanat (w, h) paylardan çıkar.
+    //        'kanat' → w/h doğrudan kanat ölçüsüdür.
+    olcu: { giris: 'net', en: 810, boy: 2007, w: 800, h: 2000, duvar: 200 },
+    pay: { ...OLCU_PAYLARI },
     yon: 'sol',                 // menteşe tarafı (kapıya karşıdan bakınca)
     adet: 1,
+    // İş emri: birden çok ölçü satırı (model ve renk ortak). Seçili satır
+    // olcu / yon / adet'e yansır; düzenleme seçili satıra yazılır.
+    liste: [],
+    aktif: 0,
+    isEmri: { adres: '', iletisim: '', teslim: '', projeNo: '', kasaModel: 'STANDART', contaRenk: 'UYGUN', not: '35 MM MDF KASA\n10 CM BAŞLIK', doluFiyat: 0, camliFiyat: 0 },
     desen: { cerceve: 110, cepDerinlik: 5, vDerinlik: 3, profilDerinlik: 6 },
     // Fiyatlar (₺, KDV dahil).
     fiyat: {
@@ -124,16 +141,50 @@ export function kapiBirlestir(k) {
     return a;
   };
   const p = derin(v, k || {});
+  // Eski kayıt (ölçü türü yok): girilen ölçü kanattı.
+  if (k?.olcu && k.olcu.giris === undefined) {
+    p.olcu.giris = 'kanat';
+    p.olcu.en = r1(p.olcu.w + p.pay.kasaUst + p.pay.kanatEn);
+    p.olcu.boy = r1(p.olcu.h + p.pay.kasaBoy + p.pay.kanatBoy);
+  }
   if (!KAPI_MODELLERI[p.model]) p.model = 'duz';
   if (!PERVAZLAR[p.pervaz.model]) p.pervaz.model = 'duz';
   if (!KOLLAR[p.kol.model]) p.kol.model = 'duz';
   if (!KILITLER[p.kilit]) p.kilit = 'manyetik';
   if (!MENTESELER[p.mentese.model]) p.mentese.model = 'yaprak';
-  p.olcu.w = sinirla(p.olcu.w, 500, 1200);
-  p.olcu.h = sinirla(p.olcu.h, 1700, 2600);
+  for (const [a, x] of Object.entries(OLCU_PAYLARI)) {
+    const n = Number(p.pay[a]);
+    p.pay[a] = Number.isFinite(n) ? Math.max(-50, Math.min(100, n)) : x;
+  }
+  olcuyuCoz(p);
   p.olcu.duvar = sinirla(p.olcu.duvar, 80, 400);
   p.adet = Math.max(1, Math.round(p.adet || 1));
+  if (!Array.isArray(p.liste)) p.liste = [];
+  p.liste = p.liste.filter((s) => s && typeof s === 'object');
+  p.aktif = Math.max(0, Math.min(p.liste.length - 1, Math.round(p.aktif || 0)));
   return p;
+}
+
+/**
+ * Kanat ölçüsünü (olcu.w, olcu.h) net ölçüden çıkarır; kanat girişinde
+ * net ölçüyü kanattan geri hesaplar (ikisi hep birbirini tutar).
+ */
+export function olcuyuCoz(k) {
+  const o = k.olcu, py = k.pay || OLCU_PAYLARI;
+  const enDus = py.kasaUst + py.kanatEn, boyDus = py.kasaBoy + py.kanatBoy;
+  if (o.giris === 'net') {
+    o.en = sinirla(o.en, 500 + enDus, 1200 + enDus);
+    o.boy = sinirla(o.boy, 1700 + boyDus, 2600 + boyDus);
+    o.w = r1(o.en - enDus);
+    o.h = r1(o.boy - boyDus);
+  } else {
+    o.giris = 'kanat';
+    o.w = sinirla(o.w, 500, 1200);
+    o.h = sinirla(o.h, 1700, 2600);
+    o.en = r1(o.w + enDus);
+    o.boy = r1(o.h + boyDus);
+  }
+  return k;
 }
 
 export function renkBul(id) {
@@ -220,21 +271,45 @@ export const KOL_AKS = 50;             // kanat kenarından kol eksenine (backse
 /** Ölçüler, kesim listesi, hırdavat, fiyat. */
 export function kapiHesapla(k) {
   const { w: W, h: H, duvar: T } = k.olcu;
+  const py = k.pay || OLCU_PAYLARI;
+  const net = k.olcu.giris === 'net';
   const pe = k.pervaz.en;
-  const icGen = W + 2 * BOSLUK;                    // kasa iç açıklığı
-  const icYuk = H + BOSLUK + ALT_BOSLUK;
+  // Atölye usulü (iş emri): kasa ve kanat net ölçüden paylarla.
+  const kasaUst = r1(W + py.kanatEn), kasaBoy = r1(H + py.kanatBoy);
+  // Kasa iç açıklığı: net girişte kasa üst × kasa boy (başlık dikmelerin
+  // arasında), kanat girişinde kanat + 3 mm yan/üst, 8 mm alt boşluk.
+  const icGen = net ? kasaUst : W + 2 * BOSLUK;
+  const icYuk = net ? kasaBoy : H + BOSLUK + ALT_BOSLUK;
+  const altBosluk = net ? Math.max(0, py.kanatBoy - BOSLUK) : ALT_BOSLUK;
   const kabaGen = icGen + 2 * KASA_KALINLIK + 20;  // duvar kaba açıklığı (10 mm köpük payı)
   const kabaYuk = icYuk + KASA_KALINLIK + 10;
   const desen = kanatDeseni(k);
   const ms = menteseler(k);
   const n = k.adet;
+  const pervazKal = PERVAZLAR[k.pervaz.model].kademe(pe).reduce((a, x) => Math.max(a, x[1]), 0);
+  const uretim = {
+    net: { en: k.olcu.en, boy: k.olcu.boy },
+    kanat: { en: W, boy: H },
+    ebatlama: { en: r1(W - py.ebatlama), boy: r1(H - py.ebatlama) },
+    kaba: { en: r1(W + py.kaba), boy: r1(H + py.kaba) },
+    kasaUst, kasaBoy, kasaDer: T,
+    pervazBoy: r1(icYuk + pe),          // dıştan ölçü
+    pervazUst: r1(icGen),               // içten ölçü
+  };
 
-  const kesim = [
-    { ad: 'Kanat', adet: n, boy: H, en: W, kalinlik: KANAT_KALINLIK, not: `${KAPI_MODELLERI[k.model].ad} · iki yüz${desen.camlar.length ? ' · cam yeri boydan' : ''}` },
+  const kanatNot = `${KAPI_MODELLERI[k.model].ad} · iki yüz${desen.camlar.length ? ' · cam yeri boydan' : ''}`;
+  const kesim = net ? [
+    { ad: 'Kanat', adet: n, boy: H, en: W, kalinlik: KANAT_KALINLIK, not: `net · ebatlama ${uretim.ebatlama.boy} × ${uretim.ebatlama.en} · kaba ${uretim.kaba.boy} × ${uretim.kaba.en} · ${kanatNot}` },
+    { ad: 'Kasa boy', adet: 2 * n, boy: kasaBoy, en: T, kalinlik: py.kasaKalinlik, not: 'kasa net' },
+    { ad: 'Kasa üst', adet: n, boy: kasaUst, en: T, kalinlik: py.kasaKalinlik, not: 'kasa net' },
+    { ad: 'Pervaz boy', adet: 4 * n, boy: uretim.pervazBoy, en: pe, kalinlik: pervazKal, not: 'dıştan ölçü · üst ucu 45°' },
+    { ad: 'Pervaz üst', adet: 2 * n, boy: uretim.pervazUst, en: pe, kalinlik: pervazKal, not: 'içten ölçü · iki ucu 45°' },
+  ] : [
+    { ad: 'Kanat', adet: n, boy: H, en: W, kalinlik: KANAT_KALINLIK, not: kanatNot },
     { ad: 'Kasa dikme', adet: 2 * n, boy: icYuk + KASA_KALINLIK, en: T, kalinlik: KASA_KALINLIK, not: 'üstte kasa başlığına geçme' },
     { ad: 'Kasa başlık', adet: n, boy: icGen + 2 * KASA_KALINLIK, en: T, kalinlik: KASA_KALINLIK, not: '' },
-    { ad: 'Pervaz dikme', adet: 4 * n, boy: icYuk + pe, en: pe, kalinlik: PERVAZLAR[k.pervaz.model].kademe(pe).reduce((a, x) => Math.max(a, x[1]), 0), not: 'üst ucu 45° gönye' },
-    { ad: 'Pervaz başlık', adet: 2 * n, boy: icGen + 2 * pe, en: pe, kalinlik: PERVAZLAR[k.pervaz.model].kademe(pe).reduce((a, x) => Math.max(a, x[1]), 0), not: 'iki ucu 45° gönye' },
+    { ad: 'Pervaz dikme', adet: 4 * n, boy: icYuk + pe, en: pe, kalinlik: pervazKal, not: 'üst ucu 45° gönye' },
+    { ad: 'Pervaz başlık', adet: 2 * n, boy: icGen + 2 * pe, en: pe, kalinlik: pervazKal, not: 'iki ucu 45° gönye' },
   ];
   for (const c of desen.camlar) {
     kesim.push({ ad: 'Cam (buzlu)', adet: n, boy: r1(c.v1 - c.v0 + 16), en: r1(c.u1 - c.u0 + 16), kalinlik: 4, not: 'çıtalı; 8 mm bindirme' });
@@ -266,8 +341,92 @@ export function kapiHesapla(k) {
   ];
   const birim = kalem.reduce((a, x) => a + x.tutar, 0);
   return {
-    W, H, T, icGen, icYuk, kabaGen, kabaYuk, desen, menteseler: ms,
+    W, H, T, icGen, icYuk, kabaGen, kabaYuk, altBosluk, desen, menteseler: ms, uretim,
     kesim, hirdavat, kalem, birim, toplam: birim * n,
+  };
+}
+
+// ------------------------------------------------------------ iş emri satırları
+
+const OLCU_ALANLARI = ['giris', 'en', 'boy', 'w', 'h', 'duvar'];
+
+/** Seçili kapının ölçü satırı (iş emrindeki bir satır). */
+export function satirYap(k, cam = kanatDeseni(k).camlar.length > 0) {
+  const s = { yon: k.yon, adet: k.adet, cam };
+  for (const a of OLCU_ALANLARI) s[a] = k.olcu[a];
+  return s;
+}
+
+/** Seçili satırı kapının şimdiki ölçüsüyle günceller (liste boşsa kurar). */
+export function listeSenkron(k) {
+  if (!k.liste.length) {
+    k.liste = [satirYap(k)];
+    k.aktif = 0;
+    return k;
+  }
+  const s = k.liste[k.aktif];
+  k.liste[k.aktif] = { ...satirYap(k, s.cam), not: s.not };
+  return k;
+}
+
+/** i. satırı seçer: ölçüsü, yönü ve adedi kapıya geçer. */
+export function satirSec(k, i) {
+  const s = k.liste[i];
+  if (!s) return k;
+  k.aktif = i;
+  for (const a of OLCU_ALANLARI) if (s[a] !== undefined) k.olcu[a] = s[a];
+  k.yon = s.yon === 'sag' ? 'sag' : 'sol';
+  k.adet = Math.max(1, Math.round(s.adet || 1));
+  return olcuyuCoz(k);
+}
+
+/** Satırın ölçüsüyle kapının kopyası (hesap için). */
+export function satirKapi(k, s) {
+  const c = { ...k, olcu: { ...k.olcu }, yon: s.yon === 'sag' ? 'sag' : 'sol', adet: Math.max(1, Math.round(s.adet || 1)) };
+  for (const a of OLCU_ALANLARI) if (s[a] !== undefined) c.olcu[a] = s[a];
+  return olcuyuCoz(c);
+}
+
+/**
+ * Bütün iş emri: satır satır hesap, toplam adet (sağ / sol, dolu / camlı),
+ * iş tutarı, birleşik kesim listesi ve hırdavat.
+ * Birim fiyat: isEmri.doluFiyat / camliFiyat girildiyse o, yoksa hesap.
+ */
+export function isHesapla(k) {
+  const liste = k.liste?.length ? k.liste : [satirYap(k)];
+  const ie = k.isEmri || {};
+  const satirlar = liste.map((s, i) => {
+    const kk = satirKapi(k, s);
+    const h = kapiHesapla(kk);
+    const sabit = s.cam ? Number(ie.camliFiyat) : Number(ie.doluFiyat);
+    const birim = sabit > 0 ? sabit : h.birim;
+    return { no: i + 1, s, k: kk, h, birim, tutar: birim * kk.adet };
+  });
+  const top = (f) => satirlar.reduce((a, x) => a + f(x), 0);
+  const kesim = new Map(), hirdavat = new Map();
+  for (const x of satirlar) {
+    for (const p of x.h.kesim) {
+      const a = `${p.ad}|${p.boy}|${p.en}|${p.kalinlik}`;
+      const v = kesim.get(a);
+      if (v) v.adet += p.adet; else kesim.set(a, { ...p });
+    }
+    for (const p of x.h.hirdavat) {
+      const v = hirdavat.get(p.ad);
+      if (v) v.adet = r1(v.adet + p.adet); else hirdavat.set(p.ad, { ...p });
+    }
+  }
+  const dolu = satirlar.filter((x) => !x.s.cam), camli = satirlar.filter((x) => x.s.cam);
+  const grup = (l) => ({ adet: l.reduce((a, x) => a + x.k.adet, 0), tutar: l.reduce((a, x) => a + x.tutar, 0) });
+  return {
+    satirlar,
+    adet: top((x) => x.k.adet),
+    sag: top((x) => (x.k.yon === 'sag' ? x.k.adet : 0)),
+    sol: top((x) => (x.k.yon === 'sol' ? x.k.adet : 0)),
+    dolu: grup(dolu),
+    camli: grup(camli),
+    toplam: top((x) => x.tutar),
+    kesim: [...kesim.values()],
+    hirdavat: [...hirdavat.values()],
   };
 }
 
