@@ -423,6 +423,8 @@ npm run dist                      # dist/ altına kurulum + taşınabilir .exe
 
 **Mac:** GitHub Actions (`.github/workflows/mac.yml`) her güncellemede
 Apple Silicon ve Intel için `.dmg` üretir ve "mac-son" sürümüne koyar.
+macOS 12 (Monterey) ve üstünde çalışır: Electron 44 macOS 13 istediği için
+Mac paketi Electron 43 ile yapılır.
 İmzasızdır: ilk açılışta uygulamaya sağ tıklayıp **Aç** deyin (ya da Sistem
 Ayarları → Gizlilik ve Güvenlik → "Yine de aç").
 
