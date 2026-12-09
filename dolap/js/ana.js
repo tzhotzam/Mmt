@@ -7,7 +7,7 @@ import { uretimCoz } from './uretim.js';
 import { KULP_MODELLERI, KULP_RENKLERI, kulpSvg } from './kulplar.js';
 import { gruplar as renkGruplari, renkAdi, renkCss, renkBul, renkAra, ozelRenkleriKaydet } from './renkler.js';
 import { projeyiCoz } from './govde.js';
-import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListesi, teklifHesapla, stokAnahtari, modulFiyatlari, MALZEME_ADI } from './kesim.js';
+import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListesi, teklifHesapla, stokAnahtari, modulFiyatlari, MALZEME_ADI, bantSvg, bantYazi } from './kesim.js';
 import { levhaGcode, POSTLAR, CNC_VARSAYILAN, sureYaz } from './gcode.js';
 import { KATALOG, katalogOzel, boslukDoldur, STANDART } from './katalog.js';
 import { eklenirseTasar, kalanYer, kolonModu } from './mekan.js';
@@ -1155,7 +1155,7 @@ for (const b of $$('[data-engel]')) {
 function kesimTablosu() {
   const satirlar = kesimListesi(uretim.parcalar, durum.liste);
   const t = $('#kesim-tablo');
-  let html = '<thead><tr><th>Parça</th><th>Adet</th><th>Boy</th><th>En</th><th>Kal.</th><th title="Bantlı kenar: boy / en">Bant</th></tr></thead><tbody>';
+  let html = '<thead><tr><th>Parça</th><th>Adet</th><th>Boy</th><th>En</th><th>Kal.</th><th title="Kalın çizgi = bantlı kenar">Bant</th></tr></thead><tbody>';
   let grup = null;
   for (const s of satirlar) {
     if (durum.liste === 'modul' && s.modulNo !== grup) {
@@ -1169,7 +1169,7 @@ function kesimTablosu() {
       (s.desen ? `<span class="cam-etiket">${kac(s.desen.toLowerCase())}</span>` : '') +
       (s.malzeme === 'kapak' && s.renk ? `<br><span class="malz"><i class="renk-nokta" style="background:${renkBul(s.renk).hex}"></i>${kac(renkAdi(s.renk))}</span>` : '') +
       `</td><td>${s.adet}</td><td>${sayi(s.boy)}</td><td>${sayi(s.en)}</td><td>${s.kalinlik}</td>` +
-      `<td>${s.boyBant}/${s.enBant}</td></tr>`;
+      `<td class="bant-hucre" title="${bantYazi(s.boyBant, s.enBant)}">${bantSvg(s.boyBant, s.enBant, 34, 16)}<small>${bantYazi(s.boyBant, s.enBant)}</small></td></tr>`;
   }
   t.innerHTML = html + '</tbody>';
 

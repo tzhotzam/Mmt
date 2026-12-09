@@ -5,7 +5,7 @@
 import { siralar, tezgahVar } from './mekan.js';
 import { makineMi } from './model.js';
 import { renkAdi } from './renkler.js';
-import { MALZEME_ADI, hirdavatListesi } from './kesim.js';
+import { MALZEME_ADI, hirdavatListesi, bantSvg, bantYazi, bantMetraji } from './kesim.js';
 import { RAY_SISTEMLERI } from './raylar.js';
 import { qrSvg } from './qr.js';
 import { kesimKonturu } from './kertme.js';
@@ -397,14 +397,25 @@ export function kesimListesiHtml(satirlar, proje, bilgi = {}) {
       grup = s.modulEtiket;
       html += `<tr class="kl-grup"><td colspan="8">${esc(s.modulEtiket)} · ${esc(s.modulAd)}</td></tr>`;
     }
-    html += `<tr><td>${esc(s.ad)}${s.camli ? ' (camlı)' : ''}${s.kertikli ? ' (kertmeli)' : ''}${s.desen ? ` (${esc(s.desen.toLowerCase())})` : ''}</td><td>${s.adet}</td><td>${sayi2(s.boy)}</td><td>${sayi2(s.en)}</td>` +
-      `<td>${s.kalinlik}</td><td>${esc(proje.malzeme[s.malzeme]?.ad || s.malzeme)}${s.renk ? ` · ${esc(renkAdi(s.renk))}` : ''}</td><td>${s.boyBant}/${s.enBant}</td><td>${s.nolar.slice(0, 6).join(' ')}${s.nolar.length > 6 ? ' …' : ''}</td></tr>`;
+    html += `<tr><td>${esc(s.ad)}${s.camli ? ' (camlı)' : ''}${s.kertikli ? ' (kertmeli)' : ''}${s.desen ? ` (${esc(s.desen.toLowerCase())})` : ''}</td><td>${s.adet}</td>` +
+      `<td><span class="bt bt${s.boyBant}">${sayi2(s.boy)}</span></td><td><span class="bt bt${s.enBant}">${sayi2(s.en)}</span></td>` +
+      `<td>${s.kalinlik}</td><td>${esc(proje.malzeme[s.malzeme]?.ad || s.malzeme)}${s.renk ? ` · ${esc(renkAdi(s.renk))}` : ''}</td>` +
+      `<td class="bant-hucre">${bantSvg(s.boyBant, s.enBant)}<span>${bantYazi(s.boyBant, s.enBant)}</span></td><td>${s.nolar.slice(0, 6).join(' ')}${s.nolar.length > 6 ? ' …' : ''}</td></tr>`;
   }
   const top = satirlar.reduce((a, s) => a + s.adet, 0);
+  const bk = String(proje.bant?.kalinlik ?? 0.8).replace('.', ',');
+  const metraj = bantMetraji(satirlar);
+  const mToplam = Math.round(metraj.reduce((a, x) => a + x.m, 0) * 10) / 10;
+  const mYaz = (v) => String(v).replace('.', ',');
   return `<div class="kl">
     <h1>Kesim listesi · ${esc(proje.ad || '')}</h1>
-    <p>${bilgi.daire > 1 ? `${bilgi.daire} daire / takım · ` : ''}${top} parça · ölçüler kesim ölçüsü (bant düşülmüş) · bant: kaç uzun / kaç kısa kenar</p>
+    <p>${bilgi.daire > 1 ? `${bilgi.daire} daire / takım · ` : ''}${top} parça · ölçüler kesim ölçüsü${proje.bant?.kesimdenDus === false ? '' : ' (bant kalınlığı düşülmüş)'} · bant ${bk} mm, parça rengiyle aynı</p>
+    <p class="kl-bant-aciklama">${bantSvg(1, 0)} <b>Bant:</b> çizimde kalın çizgi = bantlı kenar (üst / alt: boy kenarı, sol / sağ: en kenarı).
+      Ölçünün altında çizgi = o yönde 1 kenar bantlı, altında ve üstünde çizgi = 2 kenar bantlı.</p>
     <table><thead><tr><th>Parça</th><th>Adet</th><th>Boy</th><th>En</th><th>Kal.</th><th>Malzeme</th><th>Bant</th><th>Parça no</th></tr></thead><tbody>${html}</tbody></table>
+    ${metraj.length ? `<h2>Bant metrajı (${bk} mm, fire hariç)</h2>
+    <table class="kl-metraj"><tbody>${metraj.map((x) => `<tr><td>${esc(renkAdi(x.renk) || MALZEME_ADI[x.renk] || x.renk)}</td><td>${mYaz(x.m)} m</td></tr>`).join('')}
+      <tr><td><b>Toplam</b> (%10 fireyle ${mYaz(Math.ceil(mToplam * 1.1))} m)</td><td><b>${mYaz(mToplam)} m</b></td></tr></tbody></table>` : ''}
   </div>`;
 }
 

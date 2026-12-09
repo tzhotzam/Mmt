@@ -51,6 +51,42 @@ export function kesimListesi(parcalar, mod = 'modul') {
   return [...satirlar.values()].map((s) => ({ ...s, ad: kisaAd(s.adlar) }));
 }
 
+/**
+ * Bantlı kenarları gösteren küçük çizim: uzun kenarlar (boy) üstte / altta,
+ * kısa kenarlar (en) solda / sağda; bantlı kenar kalın siyah, bantsız ince
+ * kesik gri. Yazıcıda renksiz de okunur.
+ */
+export function bantSvg(boyBant, enBant, gen = 44, yuk = 20) {
+  const k = 3, x0 = k, y0 = k, x1 = gen - k, y1 = yuk - k;
+  const cizgi = (ax, ay, bx, by, var_) => var_
+    ? `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#000" stroke-width="3" stroke-linecap="square"/>`
+    : `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#999" stroke-width="0.8" stroke-dasharray="2 1.5"/>`;
+  return `<svg class="bant-svg" viewBox="0 0 ${gen} ${yuk}" width="${gen}" height="${yuk}" aria-hidden="true">` +
+    `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="#fff" stroke="none"/>` +
+    cizgi(x0, y0, x1, y0, boyBant >= 1) + cizgi(x0, y1, x1, y1, boyBant >= 2) +
+    cizgi(x0, y0, x0, y1, enBant >= 1) + cizgi(x1, y0, x1, y1, enBant >= 2) + '</svg>';
+}
+
+/** Bant yazısı: "2 boy + 1 en", "1 boy", "bantsız". */
+export function bantYazi(boyBant, enBant) {
+  const p = [];
+  if (boyBant) p.push(`${boyBant} boy`);
+  if (enBant) p.push(`${enBant} en`);
+  return p.length ? p.join(' + ') : 'bantsız';
+}
+
+/** Kesim listesi satırlarından bant metrajı (m, renge göre; fire hariç). */
+export function bantMetraji(satirlar) {
+  const m = new Map();
+  for (const s of satirlar) {
+    const mm = s.adet * (s.boyBant * s.netBoy + s.enBant * s.netEn);
+    if (!mm) continue;
+    const a = s.renk || s.malzeme;
+    m.set(a, (m.get(a) || 0) + mm);
+  }
+  return [...m].map(([renk, mm]) => ({ renk, m: Math.round(mm / 100) / 10 }));
+}
+
 /** "Sol yan", "Sağ yan" → "Sol + sağ yan" gibi kısa bir ad. */
 function kisaAd(adlar) {
   if (adlar.length === 1) return adlar[0];

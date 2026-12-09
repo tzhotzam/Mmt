@@ -12,7 +12,7 @@ import { KATALOG as MODUL_KATALOG, katalogOzel, boslukDoldur } from '../dolap/js
 import { eklenirseTasar, kalanYer } from '../dolap/js/mekan.js';
 import { projeyiCoz, yerlestir, menteseSayisi, baglantiNoktalari, bantUzunlugu } from '../dolap/js/govde.js';
 import { yerlestirLevha, levhaNoktasi } from '../dolap/js/yerlesim.js';
-import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListesi, teklifHesapla, stokAnahtari, modulFiyatlari, sarfHesapla } from '../dolap/js/kesim.js';
+import { kesimListesi, kesimCsv, levhaPlani, hirdavatListesi, maliyet, camListesi, teklifHesapla, stokAnahtari, modulFiyatlari, sarfHesapla, bantSvg, bantYazi, bantMetraji } from '../dolap/js/kesim.js';
 import { levhaDxf, levhalarDxf, delikKatmani } from '../dolap/js/dxf.js';
 import { KATALOG, renkBul, renkAdi, renkCss, renkAra, gruplar, ozelRenkleriKaydet } from '../dolap/js/renkler.js';
 import { DEKORLAR } from '../dolap/js/kastamonu.js';
@@ -909,6 +909,15 @@ test('modül başına fiyat toplamı teklifi tutar; teklif, kesim ve maliyet rap
   assert.equal((html.match(/<td>M1<\/td>/g) || []).length, 1);
   const kl = kesimListesiHtml(kesimListesi(u.parcalar, 'modul'), p, { daire: 2 });
   assert.ok(kl.includes('2 daire') && kl.includes('kl-grup'));
+  // Bant kâğıtta okunur: kenar çizimi, yazı, ölçü altı çizgisi, metraj.
+  assert.ok(kl.includes('bant-svg') && kl.includes('1 boy') && kl.includes('2 boy + 2 en') && kl.includes('bantsız'));
+  assert.ok(kl.includes('class="bt bt1"') && kl.includes('class="bt bt2"'));
+  assert.ok(kl.includes('Bant metrajı') && !/<td>\d\/\d<\/td>/.test(kl), 'eski "1/0" bant yazısı kalmış');
+  assert.equal(bantYazi(2, 1), '2 boy + 1 en');
+  assert.equal(bantYazi(0, 0), 'bantsız');
+  assert.equal((bantSvg(2, 0).match(/stroke-width="3"/g) || []).length, 2);
+  const bm = bantMetraji([{ adet: 2, boyBant: 1, enBant: 0, netBoy: 720, netEn: 560, renk: 'a' }, { adet: 1, boyBant: 2, enBant: 2, netBoy: 500, netEn: 400, renk: 'a' }]);
+  assert.deepEqual(bm, [{ renk: 'a', m: 3.2 }]);
   const mr = maliyetRaporuHtml(p, { maliyet: maliyet(u, plan, p), hirdavat: hirdavatListesi(u, p), hesap: h, modulFiyat: mf, daire: 2 });
   assert.ok(mr.includes('Modül başına fiyat') && mr.includes('Müşteriye fiyat'));
 });

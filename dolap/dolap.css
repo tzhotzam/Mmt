@@ -270,6 +270,14 @@ body.baski-etiket-sayfa { }
   .kl th { border-bottom: 0.4mm solid #000; }
   .kl tr.kl-grup td { font-weight: 700; background: #eee; }
   .kl tr { break-inside: avoid; }
+  .kl .bt { display: inline-block; padding: 0.2mm 0.6mm; line-height: 1.1; }
+  .kl .bt1 { border-bottom: 0.5mm solid #000; }
+  .kl .bt2 { border-bottom: 0.5mm solid #000; border-top: 0.5mm solid #000; }
+  .kl td.bant-hucre { white-space: nowrap; }
+  #baski .kl .bant-svg { display: inline-block; vertical-align: middle; width: 11mm; height: 5mm; max-height: none; margin-right: 1.5mm; }
+  .kl .kl-bant-aciklama { display: flex; align-items: center; gap: 1.5mm; color: #000; font-size: 8pt; }
+  .kl .kl-bant-aciklama svg { flex: none; }
+  .kl .kl-metraj { width: auto; min-width: 90mm; }
 }
 .ek-dugme { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .ek-dugme input { width: 70px; padding: 5px 6px; font-size: 14px; }
@@ -358,3 +366,11 @@ body:not(.ipucu-acik) .sag-kolon p.hint:not(.hep) { display: none; }
   .ust-dugmeler .gecis { font-size: 12px; }
   .ust-dugmeler .gecis[href="../index.html"] { display: none; }
 }
+
+/* Kesim tablosu: bantlı kenar çizimi */
+#kesim-tablo td.bant-hucre { white-space: nowrap; }
+#kesim-tablo .bant-svg { display: inline-block; vertical-align: middle; width: 34px; height: 16px; min-width: 34px; max-width: none; margin-right: 6px; border-radius: 2px; }
+#kesim-tablo .bant-hucre small { opacity: 0.75; }
+#kesim-tablo .bant-svg rect { fill: rgba(255, 255, 255, 0.06); }
+#kesim-tablo .bant-svg line[stroke="#000"] { stroke: #f5a524; }
+#kesim-tablo .bant-svg line[stroke="#999"] { stroke: #6b7280; }
