@@ -1306,6 +1306,21 @@ test('montaj föyü: modül başına sayfa, adımlar, şema', () => {
   assert.ok(h.includes('Rayları') && h.includes('Menteşeleri'));
 });
 
+
+test('arayüz: dört adım + ayarlar, her ayar bir adımın içinde', () => {
+  const html = oku('dolap/index.html');
+  const sayfalar = [...html.matchAll(/data-sayfa="([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(sayfalar, ['olcu', 'dolap', 'malzeme', 'cikti', 'ayar']);
+  const ilk = html.indexOf('data-sayfa="olcu"');
+  const son = html.indexOf('</main>');
+  for (const m of html.matchAll(/data-(?:yol|m)="[^"]+"/g)) {
+    assert.ok(m.index > ilk && m.index < son, m[0] + ' adımların dışında');
+  }
+  for (const id of ['uret-zip', 'yeni-proje', 'ipucu', 'csv', 'teklif-yazdir', 'montaj-yazdir', 'etiket-yazdir']) {
+    assert.equal(html.split('id="' + id + '"').length - 1, 1, id);
+  }
+});
+
 console.log('paketleme');
 
 test('dolap dosyaları servis çalışanında ve masaüstü paketinde', () => {

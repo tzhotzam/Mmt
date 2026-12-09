@@ -175,7 +175,7 @@ function katalogCiz() {
   if (katalogSekme === 'benim') {
     const l = benimOku();
     if (!l.length) {
-      kap.innerHTML = '<p class="hint">Henüz kayıtlı modül yok. Bir modülü düzenleyip "Kütüphaneme" düğmesine basın.</p>';
+      kap.innerHTML = '<p class="hint hep">Henüz kayıtlı modül yok. Bir modülü düzenleyip "Kütüphaneme" düğmesine basın.</p>';
       return;
     }
     l.forEach((k, i) => {
@@ -297,7 +297,7 @@ function artikCiz() {
   const ad = (a) => sec.find((x) => x.anahtar === a.anahtar)?.ad || a.ad || a.anahtar;
   const kullanilan = new Set(Object.values(plan).flatMap((x) => x.levhalar.map((l) => l.artik).filter(Boolean)));
   const kap = $('#artik-listesi');
-  kap.innerHTML = artiklar.length ? '' : '<p class="hint">Stokta artık yok.</p>';
+  kap.innerHTML = artiklar.length ? '' : '<p class="hint hep">Stokta artık yok.</p>';
   for (const a of artiklar) {
     const d = document.createElement('div');
     d.className = 'artik-satir';
@@ -392,7 +392,7 @@ function gcodeCiz() {
   kap.innerHTML = '';
   const uyari = new Set();
   if (proje.levha.yontem === 'ebatlama') {
-    kap.innerHTML = '<p class="hint">Ebatlama seçili: parçalar testereyle kesilir. G-code için kesim yöntemini CNC nesting yapın.</p>';
+    kap.innerHTML = '<p class="hint hep">Ebatlama seçili: parçalar testereyle kesilir. G-code için kesim yöntemini CNC nesting yapın.</p>';
     $('#gcode-uyari').hidden = true;
     return;
   }
@@ -481,7 +481,7 @@ $('#gorsel-al').addEventListener('click', () => {
 function ekProjeCiz() {
   const kap = $('#ek-projeler');
   const l = proje.ekProjeler || [];
-  kap.innerHTML = l.length ? '' : '<p class="hint">Bu projeyle birlikte kesilecek başka proje yok.</p>';
+  kap.innerHTML = l.length ? '' : '<p class="hint hep">Bu projeyle birlikte kesilecek başka proje yok.</p>';
   for (const e of l) {
     const d = document.createElement('div');
     d.className = 'artik-satir ek-satir';
@@ -551,7 +551,7 @@ function modulListesi() {
     b.addEventListener('click', () => modulSec(m.id));
     kap.appendChild(b);
   });
-  if (!proje.moduller.length) kap.innerHTML = '<p class="hint">Henüz modül yok. Aşağıdan ekleyin.</p>';
+  if (!proje.moduller.length) kap.innerHTML = '<p class="hint hep">Henüz modül yok. Aşağıdan ekleyin.</p>';
 }
 
 function modulSec(id) {
@@ -567,6 +567,7 @@ function modulSec(id) {
 function formuDoldur() {
   const m = seciliModul();
   $('#modul-duzen').hidden = !m;
+  if (m) $('#modul-baslik').textContent = `M${proje.moduller.indexOf(m) + 1} · ${m.ad} düzenleniyor`;
   if (!m) return;
   for (const el of $$('[data-m]')) {
     if (el.type === 'checkbox') el.checked = !!m[el.dataset.m];
@@ -1088,7 +1089,7 @@ function mekanCiz() {
   kap.dataset.imza = imza;
   kap.innerHTML = '';
   if (!proje.mekan.engeller.length) {
-    kap.innerHTML = '<p class="hint">Engel yok. Kolon, pencere ya da kapı varsa ekleyin.</p>';
+    kap.innerHTML = '<p class="hint hep">Engel yok. Kolon, pencere ya da kapı varsa ekleyin.</p>';
     return;
   }
   proje.mekan.engeller.forEach((e, i) => {
@@ -1473,13 +1474,156 @@ $('#ac-dosya').addEventListener('change', async (e) => {
   if (!f) return;
   try {
     const veri = JSON.parse(await f.text());
-    projeyiKur(birlestir(veri.proje || veri));
+    projeyiKur(ayarlariUygula(birlestir(veri.proje || veri), ['cnc']));
   } catch {
     alert('Bu dosya okunamadı. Dolap programından kaydedilmiş bir .json seçin.');
   }
 });
 $('#sifirla').addEventListener('click', () => {
-  if (confirm('Mevcut proje silinip örnek mutfak yüklenecek. Emin misiniz?')) projeyiKur(varsayilanProje());
+  if (confirm('Mevcut iş silinip örnek mutfak yüklenecek. Emin misiniz?')) projeyiKur(ayarlariUygula(varsayilanProje()));
+});
+
+// ------------------------------------------------------------ adımlar
+
+// Ekran dört adıma bölünür (Ölçü, Dolaplar, Malzeme, Çıktı) + Ayarlar.
+// Aynı anda yalnız bir adımın paneli görünür; 3B önizleme hep açıktır.
+const ADIM_ANAHTAR = 'dolap-adim';
+let seciliAdim = 'olcu';
+function adimGoster(ad) {
+  if (!$(`[data-sayfa="${ad}"]`)) ad = 'olcu';
+  seciliAdim = ad;
+  for (const s of $$('[data-sayfa]')) s.hidden = s.dataset.sayfa !== ad;
+  for (const b of $$('#adimlar [data-adim]')) {
+    const a = b.dataset.adim === ad;
+    b.classList.toggle('active', a);
+    b.setAttribute('aria-selected', String(a));
+  }
+  try { localStorage.setItem(ADIM_ANAHTAR, ad); } catch { /* özel pencere */ }
+  // Sayfanın aşağısındaysak adımın başına çık.
+  const nav = $('#adimlar');
+  const ilk = $(`[data-sayfa="${ad}"]`);
+  const ust = $('.topbar')?.offsetHeight || 0;
+  const y = ilk.getBoundingClientRect().top + scrollY - nav.offsetHeight - ust - 12;
+  if (scrollY > y + 4) scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+}
+for (const b of $$('#adimlar [data-adim]')) b.addEventListener('click', () => adimGoster(b.dataset.adim));
+for (const b of $$('[data-git]')) b.addEventListener('click', () => adimGoster(b.dataset.git));
+document.documentElement.style.setProperty('--ust-h', `${$('.topbar')?.offsetHeight || 56}px`);
+adimGoster((() => {
+  try { return localStorage.getItem(ADIM_ANAHTAR) || 'olcu'; } catch { return 'olcu'; }
+})());
+
+// Uzun açıklama yazıları istenirse görünür (Ayarlar).
+const IPUCU_ANAHTAR = 'dolap-ipucu';
+function ipucuAyarla(acik) {
+  document.body.classList.toggle('ipucu-acik', acik);
+  $('#ipucu').checked = acik;
+  try { localStorage.setItem(IPUCU_ANAHTAR, acik ? '1' : '0'); } catch { /* özel pencere */ }
+}
+$('#ipucu').addEventListener('change', (e) => ipucuAyarla(e.target.checked));
+ipucuAyarla((() => {
+  try { return localStorage.getItem(IPUCU_ANAHTAR) === '1'; } catch { return false; }
+})());
+
+// ------------------------------------------------------------ atölye ayarları
+
+// Ayarlar sayfasındaki değerler atölyenindir: değişince bu cihazda saklanır,
+// yeni işe ve örnek mutfağa uygulanır. Dosyadan açılan işte yalnız makine
+// (CNC) ayarı atölyeninkiyle değiştirilir; fiyatlar o işin kendi fiyatıdır.
+const AYAR_ANAHTAR = 'dolap-ayarlar';
+const AYAR_YOLLARI = ['cnc', 'fiyat', 'levha', 'bant', 'etiket', 'islem', 'cam',
+  'teklif.iscilikModul', 'teklif.montaj', 'teklif.kdv', 'teklif.gecerlilik',
+  'malzeme.govde.kalinlik', 'malzeme.kapak.kalinlik', 'malzeme.arkalik.kalinlik',
+  'malzeme.govde.ad', 'malzeme.kapak.ad', 'malzeme.arkalik.ad', 'kapakBosluk', 'ray.delik'];
+function ayarlariSakla() {
+  const a = {};
+  for (const y of AYAR_YOLLARI) {
+    const v = yolOku(y);
+    if (v !== undefined) a[y] = JSON.parse(JSON.stringify(v));
+  }
+  try { localStorage.setItem(AYAR_ANAHTAR, JSON.stringify(a)); } catch { /* yer yok */ }
+}
+function ayarlariUygula(p, yollar = AYAR_YOLLARI) {
+  let a = null;
+  try { a = JSON.parse(localStorage.getItem(AYAR_ANAHTAR) || 'null'); } catch { /* bozuk */ }
+  if (!a) return p;
+  for (const y of yollar) {
+    if (!(y in a)) continue;
+    const k = y.split('.');
+    const son = k.pop();
+    const hedef = k.reduce((o, x) => (o[x] && typeof o[x] === 'object' ? o[x] : (o[x] = {})), p);
+    const v = a[y];
+    const nesne = v && typeof v === 'object' && !Array.isArray(v);
+    hedef[son] = nesne && hedef[son] && typeof hedef[son] === 'object' ? { ...hedef[son], ...v } : v;
+  }
+  return p;
+}
+let ayarZaman = 0;
+for (const tur of ['change', 'click']) {
+  $('[data-sayfa="ayar"]').addEventListener(tur, () => {
+    clearTimeout(ayarZaman);
+    ayarZaman = setTimeout(ayarlariSakla, 600);
+  });
+}
+
+$('#yeni-proje').addEventListener('click', () => {
+  if (proje.moduller.length && !confirm('Yeni, boş bir iş açılacak; şimdiki iş (kaydetmediyseniz) silinir. Devam edilsin mi?')) return;
+  const p = ayarlariUygula(varsayilanProje());
+  p.ad = 'Yeni iş';
+  p.moduller = [];
+  p.mekan.engeller = [];
+  p.adet = 1;
+  if (p.teklif) p.teklif.musteri = '';
+  projeyiKur(p);
+  adimGoster('olcu');
+});
+
+// ------------------------------------------------------------ üretime gönder
+
+// Atölyeye giden her şey tek .zip: kesim listesi, levha DXF'leri, G-code'lar
+// (ön yüz programı önce), delik makinesi için parça parça DXF ve okuma notu.
+$('#uret-zip').addEventListener('click', () => {
+  const ad = dosyaAdi();
+  const post = POSTLAR[cncAyar().post] || POSTLAR.ncstudio;
+  const gcodeVar = proje.levha.yontem !== 'ebatlama';
+  const dosyalar = [{ ad: `${ad}_kesim_listesi.csv`, veri: kesimCsv(kesimListesi(uretim.parcalar, 'modul'), proje) }];
+  const ozet = [];
+  let onYuzlu = false;
+  for (const [anahtar, x] of Object.entries(plan)) {
+    const k = dosyaParcasi(x);
+    ozet.push(`  ${x.ad} (${x.kalinlik} mm): ${x.levhalar.length} levha`);
+    x.levhalar.forEach((lv, i) => {
+      const n = `${k}_levha${i + 1}`;
+      const on = onYuzVar(lv);
+      onYuzlu ||= on;
+      if (on) dosyalar.push({ ad: `levhalar/${n}_1_ON_YUZ.dxf`, veri: levhaDxf(lv, { ...dxfSecenek(), yuz: 'on' }) });
+      dosyalar.push({ ad: `levhalar/${n}${on ? '_2' : ''}.dxf`, veri: levhaDxf(lv, dxfSecenek()) });
+      if (!gcodeVar) return;
+      if (on) dosyalar.push({ ad: `gcode/${n}_1_ON_YUZ.${post.uzanti}`, veri: levhaGcodeUret(anahtar, i, 'on').metin });
+      dosyalar.push({ ad: `gcode/${n}${on ? '_2' : ''}.${post.uzanti}`, veri: levhaGcodeUret(anahtar, i).metin });
+    });
+  }
+  const ps = uretim.parcalar.filter((p) => !p.daire || p.daire === 1);
+  for (const f of parcaDosyalari(ps, proje)) dosyalar.push({ ad: `parcalar/${f.ad}`, veri: f.veri });
+  const musteri = proje.teklif?.musteri ? ` · Müşteri: ${proje.teklif.musteri}` : '';
+  const oku = [
+    `İŞ: ${proje.ad || ''}${musteri} · Adet: ${proje.adet || 1}`,
+    `Tarih: ${new Date().toLocaleString('tr-TR')}`,
+    '',
+    'Levhalar:',
+    ...ozet,
+    '',
+    'İçindekiler:',
+    `  ${ad}_kesim_listesi.csv   Excel'de açılır (kesim ölçüsü, bant düşülmüş)`,
+    '  levhalar/   her levha bir DXF (parça numaraları ETIKET katmanında)',
+    gcodeVar ? `  gcode/      ${post.ad} için, levha başına program` : '  gcode/      yok: kesim yöntemi ebatlama (testere)',
+    '  parcalar/   delik makinesi / CAD için parça parça DXF ve parça listesi',
+    '',
+    onYuzlu ? 'SIRA: "_1_ON_YUZ" önce (levhanın ön yüzü yukarıda), levha boyuna çevrilir, sonra "_2".' : '',
+    'İlk çalıştırmadan önce programı simülatörde açıp bakın.',
+  ].join('\r\n');
+  dosyalar.unshift({ ad: '00_OKU.txt', veri: oku });
+  indir(`${ad}_uretim.zip`, zipYap(dosyalar), 'application/zip');
 });
 
 function projeyiKur(p) {
@@ -1537,7 +1681,13 @@ ayarlariDoldur();
 formuDoldur();
 katalogCiz();
 hesapla();
-olustur3d($('#view-3d'), { secince: modulSec }).then((x) => {
+olustur3d($('#view-3d'), {
+  secince: (id) => {
+    modulSec(id);
+    // 3B'de dolaba dokununca düzenleme adımı açılır (malzemede seçim kartela içindir).
+    if (!['dolap', 'malzeme'].includes(seciliAdim)) adimGoster('dolap');
+  },
+}).then((x) => {
   uc = x;
   uc.guncelle(cozum, proje, durum.modulId);
 });

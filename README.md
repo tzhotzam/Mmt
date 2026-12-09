@@ -235,6 +235,18 @@ Aynı uygulamanın içinde ikinci bir program: mutfak ve mobilya dolabı
 tasarlar. Üst çubuktaki **Dolap tasarım →** bağlantısıyla (masaüstünde
 *Program* menüsü, `Ctrl+2`) açılır.
 
+Ekran dört adımdır; 3B önizleme hep açık, sağda aynı anda tek adım görünür:
+**1 Ölçü** (iş adı, müşteri, duvar ve engeller) · **2 Dolaplar** (kartlar,
+seçili dolabın ayarları, kütüphane, toplu değişiklik) · **3 Malzeme** (renk,
+kapak modeli, kulp, ray) · **4 Çıktı** (Üretime gönder, teklif, kesim
+listesi, etiket, montaj föyü). **⚙ Ayarlar** atölyenindir: kalınlıklar,
+levha ve bant, CNC makinesi ve takımlar, etiket, fiyatlar. Bir kere yapılır,
+bu cihazda saklanır, yeni işe uygulanır; dosyadan açılan işte makine ayarı
+atölyeninki kalır. Uzun açıklama yazıları Ayarlar'dan açılır.
+**Üretime gönder** tek .zip verir: kesim listesi (CSV), levha levha DXF,
+G-code (ön yüz programı `_1_ON_YUZ`, sonra `_2`), delik makinesi için parça
+parça DXF ve okuma notu.
+
 - **Mekân:** düz ya da L mutfak; duvar uzunlukları, tavan, kolon, pencere,
   kapı ve tesisat yerleri. Dolaplar engellere çarpmadan dizilir (pencere üst
   sırayı, kolon ve kapı iki sırayı iter). Kolonda "önüne dolap" seçilirse

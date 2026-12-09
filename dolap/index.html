@@ -82,9 +82,34 @@
   </section>
 
   <div class="sag-kolon">
-    <!-- ---------------- MEKÂN ---------------- -->
+    <nav id="adimlar" class="adimlar" role="tablist" aria-label="Adımlar">
+      <button type="button" role="tab" data-adim="olcu" class="adim active"><b>1</b><span>Ölçü</span></button>
+      <button type="button" role="tab" data-adim="dolap" class="adim"><b>2</b><span>Dolaplar</span></button>
+      <button type="button" role="tab" data-adim="malzeme" class="adim"><b>3</b><span>Malzeme</span></button>
+      <button type="button" role="tab" data-adim="cikti" class="adim"><b>4</b><span>Çıktı</span></button>
+      <button type="button" role="tab" data-adim="ayar" class="adim adim-ayar" title="Ayarlar (makine, fiyat, ölçü payları)" aria-label="Ayarlar"><b>⚙</b><span>Ayarlar</span></button>
+    </nav>
+
+    <!-- ================ 1 · ÖLÇÜ ================ -->
+    <div class="adim-sayfa" data-sayfa="olcu">
     <section class="panel">
-      <h2>0 · Mekân</h2>
+      <h2>İş</h2>
+      <div class="grid">
+        <label>İşin adı <input type="text" data-yol="ad"></label>
+        <label>Müşteri <input type="text" data-yol="teklif.musteri"></label>
+        <label class="onemli">Adet (daire / takım) <input type="number" data-yol="adet" min="1" max="500" step="1">
+          <small>kesim listesi, levha, hırdavat, maliyet bu adetle</small></label>
+      </div>
+      <div class="actions proje-dugmeler">
+        <button type="button" id="yeni-proje">Yeni iş (boş)</button>
+        <button type="button" id="kaydet">Kaydet (dosya)</button>
+        <label class="upload small ghost"><input type="file" id="ac-dosya" accept=".json,application/json"><span>Dosyadan aç</span></label>
+        <button type="button" id="sifirla" class="ghost">Örnek mutfak</button>
+      </div>
+      <p class="hint">İş bu cihazda kendiliğinden saklanır. Başka bilgisayara taşımak için kaydedin.</p>
+    </section>
+    <section class="panel">
+      <h2>Duvar ve engeller</h2>
       <div class="grid">
         <label class="onemli">Mutfak
           <select data-yol="mekan.tip">
@@ -109,62 +134,17 @@
       <p class="hint">Konum, duvarın köşe (sol) ucundan ölçülür. Dolaplar engellere çarpmadan dizilir; kalan boşluklar
         önizlemenin altındaki notlarda yazar. Kolonda "önüne dolap" işaretlenirse dolap kolonun önünden geçer ve derinliği kısalır.</p>
     </section>
+      <div class="adim-ileri"><button type="button" class="primary" data-git="dolap">Dolaplara geç →</button></div>
+    </div>
 
-    <!-- ---------------- MODÜLLER ---------------- -->
+    <!-- ================ 2 · DOLAPLAR ================ -->
+    <div class="adim-sayfa" data-sayfa="dolap" hidden>
     <section class="panel">
-      <h2>1 · Modüller</h2>
+      <h2>Dolaplar</h2>
+      <p class="adim-not hep">Değiştirmek için dolaba dokunun (3B'de de olur). Eklemek için aşağıdaki kütüphaneden genişliğe dokunun.</p>
       <div id="modul-listesi" class="modul-listesi"></div>
-      <details id="toplu" class="toplu">
-        <summary>Toplu değişiklik (birden çok modüle aynı anda)</summary>
-        <div class="grid">
-          <label class="onemli">Hangi modüller
-            <select id="toplu-kapsam">
-              <option value="hepsi">Hepsi</option>
-              <option value="alt">Alt dolaplar</option>
-              <option value="ust">Üst dolaplar</option>
-              <option value="boy">Boy dolaplar</option>
-              <option value="A" data-mekan="L">A duvarı</option>
-              <option value="B" data-mekan="L">B duvarı</option>
-            </select></label>
-          <label>Kapak modeli <select data-toplu="kapakDesen"></select></label>
-          <label>Kulp <select data-toplu="kulpModel"></select></label>
-          <label>Kapak rengi <select data-toplu="kapakRenk"></select></label>
-          <label>Çekmece rayı <select data-toplu="ray"></select></label>
-          <label>Camlı kapak <select data-toplu="cam"></select></label>
-          <label>Derinlik (mm) <input type="number" data-toplu="d" min="250" max="900" step="10" placeholder="değiştirme"></label>
-          <label>Yükseklik (mm) <input type="number" data-toplu="h" min="200" max="2600" step="10" placeholder="değiştirme"></label>
-        </div>
-        <div class="actions">
-          <button type="button" id="toplu-uygula" class="primary">Uygula</button>
-          <span id="toplu-sonuc" class="hint"></span>
-        </div>
-      </details>
-      <div class="katalog">
-        <div class="katalog-bas">
-          <b>Modül kütüphanesi</b>
-          <div class="segmented-buttons" id="katalog-duvar" role="group" aria-label="Hangi duvara" data-mekan="L">
-            <button type="button" class="seg active" data-hedef-duvar="A">A · arka</button>
-            <button type="button" class="seg" data-hedef-duvar="B">B · sol</button>
-          </div>
-          <div class="segmented-buttons" id="katalog-sekme" role="tablist" aria-label="Kütüphane">
-            <button type="button" class="seg active" data-katalog="Alt">Alt</button>
-            <button type="button" class="seg" data-katalog="Üst">Üst</button>
-            <button type="button" class="seg" data-katalog="Boy">Boy</button>
-            <button type="button" class="seg" data-katalog="Banyo">Banyo</button>
-            <button type="button" class="seg" data-katalog="Vestiyer">Vestiyer</button>
-            <button type="button" class="seg" data-katalog="Gardırop">Gardırop</button>
-            <button type="button" class="seg" data-katalog="TV">TV</button>
-            <button type="button" class="seg" data-katalog="benim">Benim</button>
-          </div>
-        </div>
-        <p id="katalog-kalan" class="katalog-kalan"></p>
-        <div id="katalog-liste" class="katalog-liste"></div>
-        <p id="katalog-mesaj" class="katalog-mesaj" hidden></p>
-        <p class="hint">Genişliğe dokununca modül seçili duvara, seçili modülün ardına eklenir (60 = 600 mm).
-          Duvara sığmayan genişlikler soluk görünür.</p>
-      </div>
-
       <div id="modul-duzen" class="modul-duzen" hidden>
+        <h3 id="modul-baslik" class="modul-baslik"></h3>
         <div class="grid">
           <label>Adı <input type="text" data-m="ad"></label>
           <label>Tip
@@ -304,18 +284,67 @@
           <button type="button" id="m-sil" class="ghost tehlike">Sil</button>
         </div>
       </div>
-    </section>
+      <div class="katalog">
+        <div class="katalog-bas">
+          <b>Modül kütüphanesi</b>
+          <div class="segmented-buttons" id="katalog-duvar" role="group" aria-label="Hangi duvara" data-mekan="L">
+            <button type="button" class="seg active" data-hedef-duvar="A">A · arka</button>
+            <button type="button" class="seg" data-hedef-duvar="B">B · sol</button>
+          </div>
+          <div class="segmented-buttons" id="katalog-sekme" role="tablist" aria-label="Kütüphane">
+            <button type="button" class="seg active" data-katalog="Alt">Alt</button>
+            <button type="button" class="seg" data-katalog="Üst">Üst</button>
+            <button type="button" class="seg" data-katalog="Boy">Boy</button>
+            <button type="button" class="seg" data-katalog="Banyo">Banyo</button>
+            <button type="button" class="seg" data-katalog="Vestiyer">Vestiyer</button>
+            <button type="button" class="seg" data-katalog="Gardırop">Gardırop</button>
+            <button type="button" class="seg" data-katalog="TV">TV</button>
+            <button type="button" class="seg" data-katalog="benim">Benim</button>
+          </div>
+        </div>
+        <p id="katalog-kalan" class="katalog-kalan"></p>
+        <div id="katalog-liste" class="katalog-liste"></div>
+        <p id="katalog-mesaj" class="katalog-mesaj" hidden></p>
+        <p class="hint">Genişliğe dokununca modül seçili duvara, seçili modülün ardına eklenir (60 = 600 mm).
+          Duvara sığmayan genişlikler soluk görünür.</p>
+      </div>
 
-    <!-- ---------------- PROJE AYARLARI ---------------- -->
+      <details id="toplu" class="toplu">
+        <summary>Toplu değişiklik (birden çok modüle aynı anda)</summary>
+        <div class="grid">
+          <label class="onemli">Hangi modüller
+            <select id="toplu-kapsam">
+              <option value="hepsi">Hepsi</option>
+              <option value="alt">Alt dolaplar</option>
+              <option value="ust">Üst dolaplar</option>
+              <option value="boy">Boy dolaplar</option>
+              <option value="A" data-mekan="L">A duvarı</option>
+              <option value="B" data-mekan="L">B duvarı</option>
+            </select></label>
+          <label>Kapak modeli <select data-toplu="kapakDesen"></select></label>
+          <label>Kulp <select data-toplu="kulpModel"></select></label>
+          <label>Kapak rengi <select data-toplu="kapakRenk"></select></label>
+          <label>Çekmece rayı <select data-toplu="ray"></select></label>
+          <label>Camlı kapak <select data-toplu="cam"></select></label>
+          <label>Derinlik (mm) <input type="number" data-toplu="d" min="250" max="900" step="10" placeholder="değiştirme"></label>
+          <label>Yükseklik (mm) <input type="number" data-toplu="h" min="200" max="2600" step="10" placeholder="değiştirme"></label>
+        </div>
+        <div class="actions">
+          <button type="button" id="toplu-uygula" class="primary">Uygula</button>
+          <span id="toplu-sonuc" class="hint"></span>
+        </div>
+      </details>
+    </section>
+      <div class="adim-ileri"><button type="button" class="primary" data-git="malzeme">Malzemeye geç →</button></div>
+    </div>
+
+    <!-- ================ 3 · MALZEME ================ -->
+    <div class="adim-sayfa" data-sayfa="malzeme" hidden>
     <section class="panel">
-      <h2>2 · Malzeme ve yapım</h2>
+      <h2>Malzeme ve donanım</h2>
       <div class="grid">
-        <label class="onemli">Gövde kalınlığı (mm) <input type="number" data-yol="malzeme.govde.kalinlik" min="8" max="40" step="1"></label>
         <label>Gövde rengi <select data-yol="malzeme.govde.renk" data-renk></select></label>
-        <label class="onemli">Kapak kalınlığı (mm) <input type="number" data-yol="malzeme.kapak.kalinlik" min="8" max="40" step="1"></label>
         <label>Kapak rengi <select data-yol="malzeme.kapak.renk" data-renk></select></label>
-        <label>Arkalık kalınlığı (mm) <input type="number" data-yol="malzeme.arkalik.kalinlik" min="3" max="18" step="1">
-          <small>arkaya çakma</small></label>
         <label class="onemli">Bağlantı
           <select data-yol="baglanti">
             <option value="minifix">Minifix</option>
@@ -333,8 +362,6 @@
             <option value="alphabox">Samet AlphaBox / AvanTech (metal yan)</option>
           </select>
           <small>kutu kesim ölçüleri rayın formülüyle</small></label>
-        <label class="check"><input type="checkbox" data-yol="ray.delik"> Ray deliklerini CNC'de del</label>
-        <label>Kapak arası boşluk (mm) <input type="number" data-yol="kapakBosluk" min="0" max="10" step="0.5"></label>
         <label>Ayak yüksekliği (mm) <input type="number" data-yol="ayakYukseklik" min="0" max="200" step="5"></label>
         <label>Üst dolap alt kotu (mm) <input type="number" data-yol="ustAltKot" min="1000" max="2000" step="10">
           <small>yerden</small></label>
@@ -411,7 +438,264 @@
         <p class="hint">Kastamonu Entegre renkleri ve numune dokuları firmanın ürün kataloğundan alındı; AGT adları bayi
           listelerinden. Ekrandaki ton yaklaşıktır, müşteriye göstermeden önce gerçek numuneyle karşılaştırın.</p>
       </div>
-      <details class="gelismis">
+    </section>
+      <div class="adim-ileri"><button type="button" class="primary" data-git="cikti">Çıktıya geç →</button></div>
+    </div>
+
+    <!-- ================ 4 · ÇIKTI ================ -->
+    <div class="adim-sayfa" data-sayfa="cikti" hidden>
+    <section class="panel">
+      <h2>Çıktı</h2>
+      <div class="buyuk-dugmeler">
+        <button type="button" id="uret-zip" class="primary buyuk genis"><b>Üretime gönder</b><small>kesim listesi + levha DXF + G-code + parça DXF, tek .zip</small></button>
+        <button type="button" id="teklif-yazdir" class="buyuk"><b>Teklif</b><small>müşteriye, PDF</small></button>
+        <button type="button" id="kesim-yazdir" class="buyuk"><b>Kesim listesi</b><small>PDF</small></button>
+        <button type="button" id="csv" class="buyuk"><b>Kesim listesi</b><small>Excel</small></button>
+        <button type="button" id="etiket-yazdir" class="buyuk"><b>Etiketler</b><small>parçalara</small></button>
+        <button type="button" id="montaj-yazdir" class="buyuk"><b>Montaj föyü</b><small>dolap başına sayfa</small></button>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Teklif</h2>
+      <div class="grid">
+        <label class="onemli">Kâr (%) <input type="number" data-yol="teklif.karOrani" min="0" max="300" step="1"></label>
+      </div>
+      <div class="table-wrap"><table id="teklif-tablo"></table></div>
+      <details>
+        <summary>Modül başına fiyat</summary>
+        <div class="table-wrap"><table id="modul-fiyat-tablo"></table></div>
+        <p class="hint">Levha bedeli parçaların alanına, bant, hırdavat ve cam modülün kendisine göre paylaştırılır;
+          kâr ve KDV dahildir. Modül fiyatlarının toplamı + montaj = teklif.</p>
+      </details>
+      <label class="check"><input type="checkbox" id="teklif-gorsel" checked> Teklife 3B görsel ekle</label>
+      <label class="check"><input type="checkbox" id="teklif-modul-fiyat" checked> Modül fiyatlarını göster</label>
+      <div class="actions">
+        <button type="button" id="maliyet-yazdir" class="ghost">İç maliyet raporu (PDF)</button>
+      </div>
+    </section>
+      <details class="panel acilir">
+        <summary>Kesim listesi</summary>
+        <div class="segmented-buttons liste-mod">
+          <button type="button" class="seg active" data-liste="modul">Modül modül</button>
+          <button type="button" class="seg" data-liste="toplu">Toplu</button>
+        </div>
+        <div class="table-wrap"><table id="kesim-tablo"></table></div>
+        <p class="hint">Ölçüler <b>kesim ölçüsüdür</b> (bant düşülmüş). Satıra dokununca parça çizimi açılır.
+          Bant sütunları: kaç uzun kenar (boy) / kaç kısa kenar (en) bantlanacak.</p>
+        <div id="cam-kutu" hidden>
+          <h3 class="alt-baslik">Cam ve hazır kapak siparişi</h3>
+          <div class="table-wrap"><table id="cam-tablo"></table></div>
+          <p class="hint">Cam ölçüsü = pencere + 2 × lamba − 2 × boşluk. Alüminyum kapaklar dolap kapağının bitmiş ölçüsüdür;
+            menteşe çanaklarını profilciye ayrıca bildirin.</p>
+        </div>
+      </details>
+      <details class="panel acilir">
+        <summary>Levha levha CNC dosyaları</summary>
+        <div id="levha-ozet" class="levha-ozet"></div>
+        <div id="dxf-dugmeler" class="actions"></div>
+        <div class="actions">
+          <button type="button" id="parca-zip" class="ghost">Parça parça DXF (.zip, delik makinesi / CAD)</button>
+        </div>
+        <p class="hint">Her parça ayrı DXF: kesim konturu, delikler (KENAR_D…_Z… katmanlarında kenar delikleri),
+          frezeler; ön yüz işi olanlar ayrıca <b>_ON_YUZ.dxf</b>. Yanında parça listesi (CSV) ve okuma notu.</p>
+        <div id="gcode-uyari" class="warnings" hidden></div>
+        <div id="gcode-dugmeler" class="gcode-dugmeler"></div>
+        <p class="hint">Sıfır noktası levhanın sol-alt köşesi. Sıra: delikler (matkapla), menteşe ve minifix cepleri
+          (frezeyle helisel), cam lambası, pencere, sonra küçükten büyüğe parça kesimi. İlk çalıştırmadan önce
+          simülatörde açıp bakın.</p>
+      </details>
+      <details class="panel acilir">
+        <summary>Hırdavat ve maliyet</summary>
+        <div class="iki-tablo">
+          <div class="table-wrap"><table id="hirdavat-tablo"></table></div>
+          <div class="table-wrap"><table id="maliyet-tablo"></table></div>
+        </div>
+      </details>
+      <details class="panel acilir">
+        <summary>Başka işi aynı kesim planına ekle</summary>
+        <div id="ek-projeler" class="artik-listesi"></div>
+        <div class="actions">
+          <label class="upload small ghost"><input type="file" id="ek-proje-dosya" accept=".json,application/json" multiple><span>Proje ekle (.json)</span></label>
+        </div>
+      </details>
+    </div>
+
+    <!-- ================ AYARLAR ================ -->
+    <div class="adim-sayfa" data-sayfa="ayar" hidden>
+    <section class="panel">
+      <h2>Ayarlar</h2>
+      <p class="adim-not hep">Atölyenin ayarları. Bir kere yapın; yeni işlerde de geçerli olur, makine ayarı dosyadan açılan işlerde de korunur.</p>
+      <label class="check"><input type="checkbox" id="ipucu"> Açıklama yazılarını göster</label>
+    </section>
+      <details class="panel acilir">
+        <summary>Malzeme ve yapım</summary>
+        <div class="grid">
+          <label class="onemli">Gövde kalınlığı (mm) <input type="number" data-yol="malzeme.govde.kalinlik" min="8" max="40" step="1"></label>
+          <label class="onemli">Kapak kalınlığı (mm) <input type="number" data-yol="malzeme.kapak.kalinlik" min="8" max="40" step="1"></label>
+          <label>Arkalık kalınlığı (mm) <input type="number" data-yol="malzeme.arkalik.kalinlik" min="3" max="18" step="1">
+            <small>arkaya çakma</small></label>
+          <label>Kapak arası boşluk (mm) <input type="number" data-yol="kapakBosluk" min="0" max="10" step="0.5"></label>
+          <label class="check"><input type="checkbox" data-yol="ray.delik"> Ray deliklerini CNC'de del</label>
+        </div>
+                <div class="grid">
+                  <label>Gövde <input type="text" data-yol="malzeme.govde.ad"></label>
+                  <label>Kapak <input type="text" data-yol="malzeme.kapak.ad"></label>
+                  <label>Arkalık <input type="text" data-yol="malzeme.arkalik.ad"></label>
+                </div>
+      </details>
+      <details class="panel acilir">
+        <summary>Levha, bant ve artık stoğu</summary>
+        <div class="grid">
+          <label>Hazır levha <select id="levha-hazir"></select></label>
+          <label class="onemli">Levha boyu (mm) <input type="number" data-yol="levha.w" min="500" max="5000" step="1"></label>
+          <label class="onemli">Levha eni (mm) <input type="number" data-yol="levha.h" min="500" max="5000" step="1"></label>
+          <label>Kenar payı (mm) <input type="number" data-yol="levha.kenarPay" min="0" max="50" step="1"></label>
+          <label>Parça arası (mm) <input type="number" data-yol="levha.aralik" min="0" max="40" step="1">
+            <small>freze çapı + pay</small></label>
+          <label class="check"><input type="checkbox" data-yol="levha.damar"> Damar yönü korunsun</label>
+          <label class="onemli">Kesim yöntemi
+            <select data-yol="levha.yontem">
+              <option value="cnc">CNC nesting (router)</option>
+              <option value="ebatlama">Ebatlama (daire testere, giyotin)</option>
+            </select>
+          </label>
+          <label data-ebatlama>Testere kalınlığı (mm) <input type="number" data-yol="levha.testere" min="1" max="8" step="0.1"></label>
+          <label>Bant kalınlığı (mm) <input type="number" data-yol="bant.kalinlik" min="0" max="3" step="0.1"></label>
+          <label class="check"><input type="checkbox" data-yol="bant.kesimdenDus"> Bandı kesimden düş</label>
+        </div>
+        <h3 class="alt-baslik">Artık levha stoğu</h3>
+        <div id="artik-listesi" class="artik-listesi"></div>
+        <div class="artik-ekle">
+          <select id="artik-malz" aria-label="Malzeme"></select>
+          <input type="number" id="artik-w" placeholder="Boy" min="100" step="1" aria-label="Boy (mm)">
+          <input type="number" id="artik-h" placeholder="En" min="100" step="1" aria-label="En (mm)">
+          <button type="button" id="artik-ekle">Ekle</button>
+        </div>
+        <div class="actions artik-dugmeler">
+          <button type="button" id="artik-oner" class="ghost">Bu işin artıklarını stoğa ekle</button>
+          <button type="button" id="artik-dus" class="ghost">Kullanılan artıkları stoktan düş</button>
+        </div>
+        <p class="hint">Stoktaki artıklar aynı malzeme ve renkte tam levhadan önce kullanılır ve maliyete girmez.
+          Stok bu cihazda saklanır.</p>
+      </details>
+      <details class="panel acilir">
+        <summary>CNC makinesi ve takımlar</summary>
+        <div class="grid">
+          <label class="onemli">Kontrol ünitesi
+            <select data-yol="cnc.post">
+              <option value="ncstudio">NcStudio (Weihong)</option>
+              <option value="syntec">Syntec</option>
+              <option value="mach3">Mach3 / Mach4</option>
+              <option value="grbl">GRBL</option>
+              <option value="fanuc">Fanuc</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" data-yol="cnc.atc"> Otomatik takım değiştirici (ATC)</label>
+          <label>Z sıfırı
+            <select data-yol="cnc.zSifir">
+              <option value="ust">Malzeme üstü</option>
+              <option value="tabla">Tabla yüzeyi</option>
+            </select>
+          </label>
+          <label>Paso derinliği (mm) <input type="number" data-yol="cnc.pasoDerinlik" min="1" max="30" step="0.5"></label>
+          <label>İlerleme (mm/dk) <input type="number" data-yol="cnc.ilerleme" min="500" max="30000" step="100"></label>
+          <label>Dalış (mm/dk) <input type="number" data-yol="cnc.dalis" min="100" max="10000" step="100"></label>
+          <label>Devir (d/dk) <input type="number" data-yol="cnc.devir" min="6000" max="30000" step="500"></label>
+          <label>Tablaya giriş (mm) <input type="number" data-yol="cnc.tablaPay" min="0" max="2" step="0.1"></label>
+          <label class="check"><input type="checkbox" data-yol="cnc.kopru"> Küçük parçalara köprü</label>
+          <label class="check" title="Önce bütün parçalar ince bir kabuk kalacak kadar kesilir, sonra tek turda kabuk alınır: vakum son ana kadar tutar, köprü gerekmez.">
+            <input type="checkbox" data-yol="cnc.ciftSefer"> Çift sefer kesim (kabuk bırak)</label>
+          <label>Kabuk kalınlığı (mm) <input type="number" data-yol="cnc.kabuk" min="0.3" max="3" step="0.1"></label>
+        </div>
+        <h3 class="alt-baslik">Takımlar</h3>
+        <div id="takim-listesi" class="takim-listesi"></div>
+        <div class="actions"><button type="button" id="takim-ekle" class="ghost">+ Takım</button></div>
+        <div class="grid">
+          <label class="check"><input type="checkbox" id="dxf-etiket" checked> Parça numaraları (ETIKET katmanı)</label>
+          <label class="check"><input type="checkbox" id="dxf-levha" checked> Levha sınırı (LEVHA katmanı)</label>
+        </div>
+        <details>
+          <summary>Katmanlar</summary>
+          <ul class="katmanlar">
+            <li><code>KESIM</code> parça konturu, boydan boya</li>
+            <li><code>DELIK_D35_Z13</code> Ø35 mm, 13 mm derin; her çap/derinlik ayrı katman</li>
+            <li><code>DELIK_D5_GECER</code> boydan geçen delik (kulp, konfirmat)</li>
+            <li><code>CEP_Z8</code> camlı kapakta arka yüzdeki cam lambası (cep); pencere <code>KESIM</code> içinde iç kontur</li>
+            <li><code>KENAR_DELIK</code> kenardan delinecek yer işareti; 3 eksende delinmez, yatay matkapla açılır</li>
+            <li><code>ETIKET</code>, <code>LEVHA</code> bilgi amaçlı, kesilmez</li>
+          </ul>
+          <p class="hint">Parçalar delinen yüzü yukarı bakacak şekilde dizilir. Sol ve sağ yan aynı ölçüde ama
+            birbirinin aynasıdır; levhadaki numaraya göre yerleştirin.</p>
+        </details>
+      </details>
+      <details class="panel acilir">
+        <summary>Etiket</summary>
+        <div class="grid etiket-ayar">
+          <label>Etiket şablonu
+            <select data-yol="etiket.sablon">
+              <option value="a4">A4 yapışkanlı (3 × 8)</option>
+              <option value="rulo">Termal rulo 100 × 50 mm</option>
+            </select>
+          </label>
+          <label>Etikette kod
+            <select data-yol="etiket.kod">
+              <option value="qr">QR kod</option>
+              <option value="barkod">Barkod (Code 39)</option>
+              <option value="ikisi">QR + barkod</option>
+            </select>
+          </label>
+        </div>
+      </details>
+      <details class="panel acilir">
+        <summary>Fiyatlar</summary>
+                <div class="grid">
+                  <label>Gövde levha <input type="number" data-yol="fiyat.levha" min="0" step="10"></label>
+                  <label>Kapak levha <input type="number" data-yol="fiyat.kapakLevha" min="0" step="10"></label>
+                  <label>Arkalık levha <input type="number" data-yol="fiyat.arkalikLevha" min="0" step="10"></label>
+                  <label>Bant (₺/m) <input type="number" data-yol="fiyat.bantMetre" min="0" step="0.5"></label>
+                  <label>Cam (₺/m²) <input type="number" data-yol="fiyat.camM2" min="0" step="10"></label>
+                  <label>Alüminyum cam kapak (₺/m²) <input type="number" data-yol="fiyat.aluminyumM2" min="0" step="10"></label>
+                  <label>Tutkal (₺/kg) <input type="number" data-yol="fiyat.tutkalKg" min="0" step="5"></label>
+                  <label>Bant tutkalı (g/m) <input type="number" data-yol="fiyat.tutkalGrBantM" min="0" step="0.5"></label>
+                  <label>Montaj vidası (₺/adet) <input type="number" data-yol="fiyat.montajVidasi" min="0" step="0.05"></label>
+                  <label>Kapak işlemi (fason)
+                    <select data-yol="fiyat.kapakIslem">
+                      <option value="yok">Yok (MDF-lam / hazır)</option>
+                      <option value="lake">Lake boya</option>
+                      <option value="membran">Membran</option>
+                    </select>
+                  </label>
+                  <label>Lake (₺/m²) <input type="number" data-yol="fiyat.lakeM2" min="0" step="10"></label>
+                  <label>Membran (₺/m²) <input type="number" data-yol="fiyat.membranM2" min="0" step="10"></label>
+                  <label>Kapak frezesi (₺/m²) <input type="number" data-yol="fiyat.kapakFrezeM2" min="0" step="10">
+                    <small>çerçeveli, klasik, çizgili</small></label>
+                  <label>Ebatlama / CNC fason (₺/levha) <input type="number" data-yol="fiyat.fasonLevha" min="0" step="10">
+                    <small>0 = kendi atölyende</small></label>
+                </div>
+        <h3 class="alt-baslik">Hırdavat birim fiyatları (₺)</h3>
+                <div class="grid">
+                  <label>Minifix <input type="number" data-yol="fiyat.hirdavat.minifix" min="0" step="0.5"></label>
+                  <label>Kavela <input type="number" data-yol="fiyat.hirdavat.kavela" min="0" step="0.1"></label>
+                  <label>Konfirmat <input type="number" data-yol="fiyat.hirdavat.vida" min="0" step="0.1"></label>
+                  <label>Menteşe <input type="number" data-yol="fiyat.hirdavat.mentese" min="0" step="1"></label>
+                  <label>Raf pimi <input type="number" data-yol="fiyat.hirdavat.rafPimi" min="0" step="0.1"></label>
+                  <label>Kulp <input type="number" data-yol="fiyat.hirdavat.kulp" min="0" step="1"></label>
+                  <label>Ayak <input type="number" data-yol="fiyat.hirdavat.ayak" min="0" step="1"></label>
+                  <label>Askı takımı <input type="number" data-yol="fiyat.hirdavat.aski" min="0" step="1"></label>
+                  <label>Evye tepsisi <input type="number" data-yol="fiyat.hirdavat.tepsi" min="0" step="10"></label>
+                  <label>Bilyalı ray (çift) <input type="number" data-yol="fiyat.hirdavat.ray" min="0" step="5"></label>
+                  <label>Gizli ray (takım) <input type="number" data-yol="fiyat.hirdavat.rayGizli" min="0" step="10"></label>
+                  <label>Metal kutu (yan + ray takımı) <input type="number" data-yol="fiyat.hirdavat.rayMetal" min="0" step="10"></label>
+                </div>
+        <h3 class="alt-baslik">Teklif</h3>
+        <div class="grid">
+          <label>İşçilik / modül (₺) <input type="number" data-yol="teklif.iscilikModul" min="0" step="50"></label>
+          <label>Montaj (₺) <input type="number" data-yol="teklif.montaj" min="0" step="100"></label>
+          <label>KDV (%) <input type="number" data-yol="teklif.kdv" min="0" max="50" step="1"></label>
+          <label>Geçerlilik (gün) <input type="number" data-yol="teklif.gecerlilik" min="1" max="90" step="1"></label>
+        </div>
+      </details>
+      <details class="panel acilir">
         <summary>Yüzey işlemleri (baca, LED, tesisat)</summary>
         <div class="grid">
           <label>Baca deliği Ø (mm) <input type="number" data-yol="islem.bacaCap" min="0" max="250" step="5">
@@ -426,7 +710,7 @@
           tablasının alt yüzündedir: delinen yüz olmadığından o levhanın "ön yüz" programına düşer. Oyuklar kesim
           programında iç kontur olarak, DXF'te KESIM katmanında çıkar.</p>
       </details>
-      <details class="gelismis">
+      <details class="panel acilir">
         <summary>Camlı kapak ölçüleri</summary>
         <div class="grid">
           <label>Cam türü
@@ -445,255 +729,7 @@
             <small>her kenarda</small></label>
         </div>
       </details>
-      <details class="gelismis">
-        <summary>Malzeme adları</summary>
-        <div class="grid">
-          <label>Gövde <input type="text" data-yol="malzeme.govde.ad"></label>
-          <label>Kapak <input type="text" data-yol="malzeme.kapak.ad"></label>
-          <label>Arkalık <input type="text" data-yol="malzeme.arkalik.ad"></label>
-        </div>
-      </details>
-    </section>
-
-    <section class="panel">
-      <h2>3 · Levha ve bant</h2>
-      <div class="grid">
-        <label>Hazır levha <select id="levha-hazir"></select></label>
-        <label class="onemli">Levha boyu (mm) <input type="number" data-yol="levha.w" min="500" max="5000" step="1"></label>
-        <label class="onemli">Levha eni (mm) <input type="number" data-yol="levha.h" min="500" max="5000" step="1"></label>
-        <label>Kenar payı (mm) <input type="number" data-yol="levha.kenarPay" min="0" max="50" step="1"></label>
-        <label>Parça arası (mm) <input type="number" data-yol="levha.aralik" min="0" max="40" step="1">
-          <small>freze çapı + pay</small></label>
-        <label class="check"><input type="checkbox" data-yol="levha.damar"> Damar yönü korunsun</label>
-        <label class="onemli">Kesim yöntemi
-          <select data-yol="levha.yontem">
-            <option value="cnc">CNC nesting (router)</option>
-            <option value="ebatlama">Ebatlama (daire testere, giyotin)</option>
-          </select>
-        </label>
-        <label data-ebatlama>Testere kalınlığı (mm) <input type="number" data-yol="levha.testere" min="1" max="8" step="0.1"></label>
-        <label>Bant kalınlığı (mm) <input type="number" data-yol="bant.kalinlik" min="0" max="3" step="0.1"></label>
-        <label class="check"><input type="checkbox" data-yol="bant.kesimdenDus"> Bandı kesimden düş</label>
-      </div>
-      <h3 class="alt-baslik">Artık levha stoğu</h3>
-      <div id="artik-listesi" class="artik-listesi"></div>
-      <div class="artik-ekle">
-        <select id="artik-malz" aria-label="Malzeme"></select>
-        <input type="number" id="artik-w" placeholder="Boy" min="100" step="1" aria-label="Boy (mm)">
-        <input type="number" id="artik-h" placeholder="En" min="100" step="1" aria-label="En (mm)">
-        <button type="button" id="artik-ekle">Ekle</button>
-      </div>
-      <div class="actions artik-dugmeler">
-        <button type="button" id="artik-oner" class="ghost">Bu işin artıklarını stoğa ekle</button>
-        <button type="button" id="artik-dus" class="ghost">Kullanılan artıkları stoktan düş</button>
-      </div>
-      <p class="hint">Stoktaki artıklar aynı malzeme ve renkte tam levhadan önce kullanılır ve maliyete girmez.
-        Stok bu cihazda saklanır.</p>
-    </section>
-
-    <!-- ---------------- KESİM LİSTESİ ---------------- -->
-    <section class="panel">
-      <h2>4 · Kesim listesi</h2>
-      <div class="segmented-buttons liste-mod">
-        <button type="button" class="seg active" data-liste="modul">Modül modül</button>
-        <button type="button" class="seg" data-liste="toplu">Toplu</button>
-      </div>
-      <div class="table-wrap"><table id="kesim-tablo"></table></div>
-      <p class="hint">Ölçüler <b>kesim ölçüsüdür</b> (bant düşülmüş). Satıra dokununca parça çizimi açılır.
-        Bant sütunları: kaç uzun kenar (boy) / kaç kısa kenar (en) bantlanacak.</p>
-      <div class="actions">
-        <button type="button" id="csv" class="primary">Kesim listesi (Excel CSV)</button>
-        <button type="button" id="kesim-yazdir">Kesim listesi (PDF)</button>
-        <button type="button" id="etiket-yazdir">Parça etiketleri (yazdır)</button>
-        <button type="button" id="montaj-yazdir">Montaj föyü (modül başına sayfa)</button>
-      </div>
-      <div class="grid etiket-ayar">
-        <label>Etiket şablonu
-          <select data-yol="etiket.sablon">
-            <option value="a4">A4 yapışkanlı (3 × 8)</option>
-            <option value="rulo">Termal rulo 100 × 50 mm</option>
-          </select>
-        </label>
-        <label>Etikette kod
-          <select data-yol="etiket.kod">
-            <option value="qr">QR kod</option>
-            <option value="barkod">Barkod (Code 39)</option>
-            <option value="ikisi">QR + barkod</option>
-          </select>
-        </label>
-      </div>
-      <div id="cam-kutu" hidden>
-        <h3 class="alt-baslik">Cam ve hazır kapak siparişi</h3>
-        <div class="table-wrap"><table id="cam-tablo"></table></div>
-        <p class="hint">Cam ölçüsü = pencere + 2 × lamba − 2 × boşluk. Alüminyum kapaklar dolap kapağının bitmiş ölçüsüdür;
-          menteşe çanaklarını profilciye ayrıca bildirin.</p>
-      </div>
-    </section>
-
-    <!-- ---------------- CNC ---------------- -->
-    <section class="panel">
-      <h2>5 · CNC çıktısı</h2>
-      <div id="levha-ozet" class="levha-ozet"></div>
-      <div class="grid">
-        <label class="check"><input type="checkbox" id="dxf-etiket" checked> Parça numaraları (ETIKET katmanı)</label>
-        <label class="check"><input type="checkbox" id="dxf-levha" checked> Levha sınırı (LEVHA katmanı)</label>
-      </div>
-      <div id="dxf-dugmeler" class="actions"></div>
-      <div class="actions">
-        <button type="button" id="parca-zip" class="ghost">Parça parça DXF (.zip, delik makinesi / CAD)</button>
-      </div>
-      <p class="hint">Her parça ayrı DXF: kesim konturu, delikler (KENAR_D…_Z… katmanlarında kenar delikleri),
-        frezeler; ön yüz işi olanlar ayrıca <b>_ON_YUZ.dxf</b>. Yanında parça listesi (CSV) ve okuma notu.</p>
-      <h3 class="alt-baslik">G-code (doğrudan makineye)</h3>
-      <div class="grid">
-        <label class="onemli">Kontrol ünitesi
-          <select data-yol="cnc.post">
-            <option value="ncstudio">NcStudio (Weihong)</option>
-            <option value="syntec">Syntec</option>
-            <option value="mach3">Mach3 / Mach4</option>
-            <option value="grbl">GRBL</option>
-            <option value="fanuc">Fanuc</option>
-          </select>
-        </label>
-        <label class="check"><input type="checkbox" data-yol="cnc.atc"> Otomatik takım değiştirici (ATC)</label>
-        <label>Z sıfırı
-          <select data-yol="cnc.zSifir">
-            <option value="ust">Malzeme üstü</option>
-            <option value="tabla">Tabla yüzeyi</option>
-          </select>
-        </label>
-        <label>Paso derinliği (mm) <input type="number" data-yol="cnc.pasoDerinlik" min="1" max="30" step="0.5"></label>
-        <label>İlerleme (mm/dk) <input type="number" data-yol="cnc.ilerleme" min="500" max="30000" step="100"></label>
-        <label>Dalış (mm/dk) <input type="number" data-yol="cnc.dalis" min="100" max="10000" step="100"></label>
-        <label>Devir (d/dk) <input type="number" data-yol="cnc.devir" min="6000" max="30000" step="500"></label>
-        <label>Tablaya giriş (mm) <input type="number" data-yol="cnc.tablaPay" min="0" max="2" step="0.1"></label>
-        <label class="check"><input type="checkbox" data-yol="cnc.kopru"> Küçük parçalara köprü</label>
-        <label class="check" title="Önce bütün parçalar ince bir kabuk kalacak kadar kesilir, sonra tek turda kabuk alınır: vakum son ana kadar tutar, köprü gerekmez.">
-          <input type="checkbox" data-yol="cnc.ciftSefer"> Çift sefer kesim (kabuk bırak)</label>
-        <label>Kabuk kalınlığı (mm) <input type="number" data-yol="cnc.kabuk" min="0.3" max="3" step="0.1"></label>
-      </div>
-      <h3 class="alt-baslik">Takımlar</h3>
-      <div id="takim-listesi" class="takim-listesi"></div>
-      <div class="actions"><button type="button" id="takim-ekle" class="ghost">+ Takım</button></div>
-      <div id="gcode-uyari" class="warnings" hidden></div>
-      <div id="gcode-dugmeler" class="gcode-dugmeler"></div>
-      <p class="hint">Sıfır noktası levhanın sol-alt köşesi. Sıra: delikler (matkapla), menteşe ve minifix cepleri
-        (frezeyle helisel), cam lambası, pencere, sonra küçükten büyüğe parça kesimi. İlk çalıştırmadan önce
-        simülatörde açıp bakın.</p>
-      <details>
-        <summary>Katmanlar</summary>
-        <ul class="katmanlar">
-          <li><code>KESIM</code> parça konturu, boydan boya</li>
-          <li><code>DELIK_D35_Z13</code> Ø35 mm, 13 mm derin; her çap/derinlik ayrı katman</li>
-          <li><code>DELIK_D5_GECER</code> boydan geçen delik (kulp, konfirmat)</li>
-          <li><code>CEP_Z8</code> camlı kapakta arka yüzdeki cam lambası (cep); pencere <code>KESIM</code> içinde iç kontur</li>
-          <li><code>KENAR_DELIK</code> kenardan delinecek yer işareti; 3 eksende delinmez, yatay matkapla açılır</li>
-          <li><code>ETIKET</code>, <code>LEVHA</code> bilgi amaçlı, kesilmez</li>
-        </ul>
-        <p class="hint">Parçalar delinen yüzü yukarı bakacak şekilde dizilir. Sol ve sağ yan aynı ölçüde ama
-          birbirinin aynasıdır; levhadaki numaraya göre yerleştirin.</p>
-      </details>
-    </section>
-
-    <!-- ---------------- HIRDAVAT & MALİYET ---------------- -->
-    <section class="panel">
-      <h2>6 · Hırdavat ve maliyet</h2>
-      <div class="iki-tablo">
-        <div class="table-wrap"><table id="hirdavat-tablo"></table></div>
-        <div class="table-wrap"><table id="maliyet-tablo"></table></div>
-      </div>
-      <details class="gelismis">
-        <summary>Fiyatlar <small>(₺, levha başına)</small></summary>
-        <div class="grid">
-          <label>Gövde levha <input type="number" data-yol="fiyat.levha" min="0" step="10"></label>
-          <label>Kapak levha <input type="number" data-yol="fiyat.kapakLevha" min="0" step="10"></label>
-          <label>Arkalık levha <input type="number" data-yol="fiyat.arkalikLevha" min="0" step="10"></label>
-          <label>Bant (₺/m) <input type="number" data-yol="fiyat.bantMetre" min="0" step="0.5"></label>
-          <label>Cam (₺/m²) <input type="number" data-yol="fiyat.camM2" min="0" step="10"></label>
-          <label>Alüminyum cam kapak (₺/m²) <input type="number" data-yol="fiyat.aluminyumM2" min="0" step="10"></label>
-          <label>Tutkal (₺/kg) <input type="number" data-yol="fiyat.tutkalKg" min="0" step="5"></label>
-          <label>Bant tutkalı (g/m) <input type="number" data-yol="fiyat.tutkalGrBantM" min="0" step="0.5"></label>
-          <label>Montaj vidası (₺/adet) <input type="number" data-yol="fiyat.montajVidasi" min="0" step="0.05"></label>
-          <label>Kapak işlemi (fason)
-            <select data-yol="fiyat.kapakIslem">
-              <option value="yok">Yok (MDF-lam / hazır)</option>
-              <option value="lake">Lake boya</option>
-              <option value="membran">Membran</option>
-            </select>
-          </label>
-          <label>Lake (₺/m²) <input type="number" data-yol="fiyat.lakeM2" min="0" step="10"></label>
-          <label>Membran (₺/m²) <input type="number" data-yol="fiyat.membranM2" min="0" step="10"></label>
-          <label>Kapak frezesi (₺/m²) <input type="number" data-yol="fiyat.kapakFrezeM2" min="0" step="10">
-            <small>çerçeveli, klasik, çizgili</small></label>
-          <label>Ebatlama / CNC fason (₺/levha) <input type="number" data-yol="fiyat.fasonLevha" min="0" step="10">
-            <small>0 = kendi atölyende</small></label>
-        </div>
-      </details>
-    </section>
-
-    <!-- ---------------- TEKLİF ---------------- -->
-    <section class="panel">
-      <h2>7 · Teklif</h2>
-      <div class="grid">
-        <label>Müşteri <input type="text" data-yol="teklif.musteri"></label>
-        <label>İşçilik / modül (₺) <input type="number" data-yol="teklif.iscilikModul" min="0" step="50"></label>
-        <label>Montaj (₺) <input type="number" data-yol="teklif.montaj" min="0" step="100"></label>
-        <label class="onemli">Kâr (%) <input type="number" data-yol="teklif.karOrani" min="0" max="300" step="1"></label>
-        <label>KDV (%) <input type="number" data-yol="teklif.kdv" min="0" max="50" step="1"></label>
-        <label>Geçerlilik (gün) <input type="number" data-yol="teklif.gecerlilik" min="1" max="90" step="1"></label>
-      </div>
-      <div class="table-wrap"><table id="teklif-tablo"></table></div>
-      <details>
-        <summary>Modül başına fiyat</summary>
-        <div class="table-wrap"><table id="modul-fiyat-tablo"></table></div>
-        <p class="hint">Levha bedeli parçaların alanına, bant, hırdavat ve cam modülün kendisine göre paylaştırılır;
-          kâr ve KDV dahildir. Modül fiyatlarının toplamı + montaj = teklif.</p>
-      </details>
-      <details class="gelismis">
-        <summary>Hırdavat birim fiyatları <small>(₺)</small></summary>
-        <div class="grid">
-          <label>Minifix <input type="number" data-yol="fiyat.hirdavat.minifix" min="0" step="0.5"></label>
-          <label>Kavela <input type="number" data-yol="fiyat.hirdavat.kavela" min="0" step="0.1"></label>
-          <label>Konfirmat <input type="number" data-yol="fiyat.hirdavat.vida" min="0" step="0.1"></label>
-          <label>Menteşe <input type="number" data-yol="fiyat.hirdavat.mentese" min="0" step="1"></label>
-          <label>Raf pimi <input type="number" data-yol="fiyat.hirdavat.rafPimi" min="0" step="0.1"></label>
-          <label>Kulp <input type="number" data-yol="fiyat.hirdavat.kulp" min="0" step="1"></label>
-          <label>Ayak <input type="number" data-yol="fiyat.hirdavat.ayak" min="0" step="1"></label>
-          <label>Askı takımı <input type="number" data-yol="fiyat.hirdavat.aski" min="0" step="1"></label>
-          <label>Evye tepsisi <input type="number" data-yol="fiyat.hirdavat.tepsi" min="0" step="10"></label>
-          <label>Bilyalı ray (çift) <input type="number" data-yol="fiyat.hirdavat.ray" min="0" step="5"></label>
-          <label>Gizli ray (takım) <input type="number" data-yol="fiyat.hirdavat.rayGizli" min="0" step="10"></label>
-          <label>Metal kutu (yan + ray takımı) <input type="number" data-yol="fiyat.hirdavat.rayMetal" min="0" step="10"></label>
-        </div>
-      </details>
-      <label class="check"><input type="checkbox" id="teklif-gorsel" checked> Teklife 3B görsel ekle</label>
-      <label class="check"><input type="checkbox" id="teklif-modul-fiyat" checked> Modül fiyatlarını göster</label>
-      <div class="actions">
-        <button type="button" id="teklif-yazdir" class="primary">Müşteri teklifi (yazdır / PDF)</button>
-        <button type="button" id="maliyet-yazdir">Maliyet raporu (PDF)</button>
-      </div>
-    </section>
-
-    <!-- ---------------- PROJE ---------------- -->
-    <section class="panel">
-      <h2>8 · Proje</h2>
-      <div class="grid">
-        <label>Proje adı <input type="text" data-yol="ad"></label>
-        <label class="onemli">Adet (daire / takım) <input type="number" data-yol="adet" min="1" max="500" step="1">
-          <small>kesim listesi, levha, hırdavat, maliyet bu adetle</small></label>
-      </div>
-      <div class="actions proje-dugmeler">
-        <button type="button" id="kaydet">Projeyi kaydet</button>
-        <label class="upload small ghost"><input type="file" id="ac-dosya" accept=".json,application/json"><span>Proje aç</span></label>
-        <button type="button" id="sifirla" class="ghost">Örnek mutfağa dön</button>
-      </div>
-      <h3 class="alt-baslik">Aynı kesim planına başka proje ekle</h3>
-      <div id="ek-projeler" class="artik-listesi"></div>
-      <div class="actions">
-        <label class="upload small ghost"><input type="file" id="ek-proje-dosya" accept=".json,application/json" multiple><span>Proje ekle (.json)</span></label>
-      </div>
-      <p class="hint">Proje bu cihazda kendiliğinden saklanır. Başka bilgisayara taşımak için kaydedin.</p>
-    </section>
+    </div>
   </div>
 </main>
 
