@@ -31,7 +31,7 @@ export async function olustur(kap) {
     renderer = new THREE.WebGLRenderer({ antialias: true });
   } catch {
     uyar('3B görüntü bu bilgisayarda açılamadı.',
-      'Ekran kartı hızlandırması kapalı olabilir. Chrome / Edge: Ayarlar → Sistem → "Grafik hızlandırmayı kullan" açık olsun, tarayıcıyı kapatıp açın. Ölçü, iş emri ve fiyat yine çalışır.');
+      'Ekran kartı 3B (WebGL) desteklemiyor ya da kapalı. Chrome: Ayarlar → Sistem → "Mümkün olduğunda donanım hızlandırmayı kullan" açık olsun, Chrome\'u kapatıp açın. Ölçü, iş emri ve fiyat yine çalışır.');
     return bos;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));

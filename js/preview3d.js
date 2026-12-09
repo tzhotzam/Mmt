@@ -28,7 +28,14 @@ export async function createPreview3d(container) {
     return { update() {}, resize() {}, dispose() {} };
   }
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  } catch {
+    container.innerHTML =
+      '<p style="padding:20px;color:#9aa5b1;font-size:13px;text-align:center">3B görüntü bu bilgisayarda açılamadı: ekran kartı 3B (WebGL) desteklemiyor ya da kapalı. Chrome: Ayarlar → Sistem → “Mümkün olduğunda donanım hızlandırmayı kullan” açık olsun, Chrome’u kapatıp açın. Diğer sekmeler ve dışa aktarma çalışır.</p>';
+    return { update() {}, resize() {}, dispose() {} };
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(container.clientWidth || 640, container.clientHeight || 480, false);
   renderer.domElement.style.width = '100%';

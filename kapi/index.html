@@ -13,13 +13,13 @@
 <link rel="stylesheet" href="../dolap/tasarla.css">
 <link rel="stylesheet" href="kapi.css">
 <link rel="icon" href="assets/ikon-kapi-192.png">
-<meta name="app-version" content="2026-12-09-f">
+<meta name="app-version" content="2026-12-09-g">
 <script>
 // SÜRÜM KURTARMA (satır içi, modülsüz): yeni sürüm ilk açıldığında eski
 // önbelleği ve servis çalışanını temizleyip bir kez yeniler. Böylece yeni
 // sayfa eski js dosyalarıyla karışmaz.
 (function () {
-  var V = '2026-12-09-f';
+  var V = '2026-12-09-g';
   try {
     if (localStorage.getItem('kapi-surum') === V) return;
     localStorage.setItem('kapi-surum', V);
@@ -31,20 +31,41 @@
   Promise.all(isler).catch(function () {}).then(function () { location.reload(); });
 })();
 </script>
-<!-- Modüller sürümlü adresten: tarayıcı eski kopyayı vermesin. -->
-<script type="importmap">
-{ "imports": {
-    "three": "../vendor/three/three.module.min.js",
-    "three/addons/": "../vendor/three/addons/",
-    "./js/kapi3d.js": "./js/kapi3d.js?v=2026-12-09-f",
-    "./js/kapiModel.js": "./js/kapiModel.js?v=2026-12-09-f",
-    "./js/isEmri.js": "./js/isEmri.js?v=2026-12-09-f",
-    "../dolap/js/gcode.js": "../dolap/js/gcode.js?v=2026-12-09-f",
-    "../dolap/js/dxf.js": "../dolap/js/dxf.js?v=2026-12-09-f",
-    "../dolap/js/kertme.js": "../dolap/js/kertme.js?v=2026-12-09-f",
-    "../dolap/js/yerlesim.js": "../dolap/js/yerlesim.js?v=2026-12-09-f",
-    "../dolap/js/islemler.js": "../dolap/js/islemler.js?v=2026-12-09-f"
-} }
+<!-- Modüller sürümlü adresten (EK): tarayıcı eski kopyayı vermesin. -->
+<script>
+// THREE SEÇİCİ (satır içi, modülsüz): three.js r169 yalnız WebGL 2 ile
+// çalışır. Eski bilgisayarda (Windows 7, eski ekran kartı) WebGL 2 yoksa
+// WebGL 1'i destekleyen son sürüm (r162, vendor/three-webgl1) yüklenir.
+// Import map'i burada kurar; modüllerden önce çalışmalı.
+(function () {
+  var KOK = '../vendor/';
+  var EK = {
+    "./js/kapi3d.js": "./js/kapi3d.js?v=2026-12-09-g",
+    "./js/kapiModel.js": "./js/kapiModel.js?v=2026-12-09-g",
+    "./js/isEmri.js": "./js/isEmri.js?v=2026-12-09-g",
+    "../dolap/js/gcode.js": "../dolap/js/gcode.js?v=2026-12-09-g",
+    "../dolap/js/dxf.js": "../dolap/js/dxf.js?v=2026-12-09-g",
+    "../dolap/js/kertme.js": "../dolap/js/kertme.js?v=2026-12-09-g",
+    "../dolap/js/yerlesim.js": "../dolap/js/yerlesim.js?v=2026-12-09-g",
+    "../dolap/js/islemler.js": "../dolap/js/islemler.js?v=2026-12-09-g"
+  };
+  var gl2 = false;
+  try {
+    var c = document.createElement('canvas');
+    var x = window.WebGL2RenderingContext ? c.getContext('webgl2') : null;
+    gl2 = !!x;
+    var kay = x && x.getExtension('WEBGL_lose_context');
+    if (kay) kay.loseContext();
+  } catch (e) { gl2 = false; }
+  var d = KOK + (gl2 ? 'three/' : 'three-webgl1/');
+  var im = { 'three': d + 'three.module.min.js', 'three/addons/': d + 'addons/' };
+  for (var k in EK) im[k] = EK[k];
+  var s = document.createElement('script');
+  s.type = 'importmap';
+  s.textContent = JSON.stringify({ imports: im });
+  document.currentScript.parentNode.insertBefore(s, document.currentScript.nextSibling);
+  window.THREE_WEBGL1 = !gl2;
+})();
 </script>
 </head>
 <body>
@@ -142,6 +163,6 @@
   }, 10000);
 })();
 </script>
-<script type="module" src="js/kapi.js?v=2026-12-09-f"></script>
+<script type="module" src="js/kapi.js?v=2026-12-09-g"></script>
 </body>
 </html>

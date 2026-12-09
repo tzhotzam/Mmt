@@ -746,6 +746,10 @@ Ayrı bir program indirmeye gerek yok — site zaten kurulabilir bir uygulama
 - Tamamen çevrimdışı çalışır — 3B önizleme dahil (three.js depoda,
   `vendor/three`, MIT lisanslı). Bir kez açıldıktan sonra atölyedeki
   bilgisayarın internete bağlı olması gerekmez.
+- Eski bilgisayarda da 3B açılır: three.js r169 WebGL 2 ister; WebGL 2
+  olmayan makinede (Windows 7, eski ekran kartı) sayfa açılırken WebGL 1'i
+  destekleyen son sürüm r162 (`vendor/three-webgl1`) seçilir. 3B hiç
+  açılamazsa ekranda sebebi ve donanım hızlandırma ayarı yazar.
 - İndirilen DXF dosyaları doğrudan bilgisayarın indirme klasörüne düşer;
   telefondan aktarma derdi kalmaz.
 

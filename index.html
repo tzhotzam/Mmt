@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111418">
-<meta name="app-version" content="2026-12-09-f">
+<meta name="app-version" content="2026-12-09-g">
 <meta name="description" content="Görselden parametrik 3B duvar paneli üretir ve CNC için DXF/SVG çıkarır.">
 <title>Parametrik CNC Duvar Paneli</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -16,7 +16,7 @@
 // Kurtarma kodu js içinde olsaydı tam da çalışması gereken durumda bayat
 // olurdu. Bu betik HTML'in parçası olduğu için her zaman günceldir.
 (function () {
-  var V = '2026-12-09-f';
+  var V = '2026-12-09-g';
   var ANAHTAR = 'cnc-panel-surum';
   try {
     if (localStorage.getItem(ANAHTAR) === V) return;
@@ -40,11 +40,31 @@
   });
 })();
 </script>
-<script type="importmap">
-{ "imports": {
-    "three": "./vendor/three/three.module.min.js",
-    "three/addons/": "./vendor/three/addons/"
-} }
+<script>
+// THREE SEÇİCİ (satır içi, modülsüz): three.js r169 yalnız WebGL 2 ile
+// çalışır. Eski bilgisayarda (Windows 7, eski ekran kartı) WebGL 2 yoksa
+// WebGL 1'i destekleyen son sürüm (r162, vendor/three-webgl1) yüklenir.
+// Import map'i burada kurar; modüllerden önce çalışmalı.
+(function () {
+  var KOK = './vendor/';
+  var EK = {};
+  var gl2 = false;
+  try {
+    var c = document.createElement('canvas');
+    var x = window.WebGL2RenderingContext ? c.getContext('webgl2') : null;
+    gl2 = !!x;
+    var kay = x && x.getExtension('WEBGL_lose_context');
+    if (kay) kay.loseContext();
+  } catch (e) { gl2 = false; }
+  var d = KOK + (gl2 ? 'three/' : 'three-webgl1/');
+  var im = { 'three': d + 'three.module.min.js', 'three/addons/': d + 'addons/' };
+  for (var k in EK) im[k] = EK[k];
+  var s = document.createElement('script');
+  s.type = 'importmap';
+  s.textContent = JSON.stringify({ imports: im });
+  document.currentScript.parentNode.insertBefore(s, document.currentScript.nextSibling);
+  window.THREE_WEBGL1 = !gl2;
+})();
 </script>
 </head>
 <body>

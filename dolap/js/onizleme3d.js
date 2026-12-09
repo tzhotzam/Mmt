@@ -26,7 +26,13 @@ export async function olustur3d(kap, { secince, arkaPlan = 0x0b0e12 } = {}) {
     return { guncelle() {}, ac() {}, ayar() {}, odakla() {}, goruntu() { return null; }, dxf3d() { return null; } };
   }
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+  } catch {
+    kap.innerHTML = '<p class="bos">3B görüntü bu bilgisayarda açılamadı: ekran kartı 3B (WebGL) desteklemiyor ya da kapalı. Chrome: Ayarlar → Sistem → “Mümkün olduğunda donanım hızlandırmayı kullan” açık olsun, Chrome’u kapatıp açın. Kesim listesi, levha ve çıktılar yine çalışır.</p>';
+    return { guncelle() {}, ac() {}, ayar() {}, odakla() {}, goruntu() { return null; }, dxf3d() { return null; } };
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;

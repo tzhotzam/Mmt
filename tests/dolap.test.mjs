@@ -1340,7 +1340,7 @@ test('dolap dosyaları servis çalışanında ve masaüstü paketinde', () => {
   }
   assert.ok(sw.includes('./dolap/index.html') && sw.includes('./dolap/dolap.css'));
   assert.ok(/"dolap\/\*\*"/.test(oku('package.json')), 'electron paketine dolap/ girmiyor');
-  assert.ok(html.includes('"three": "../vendor/three/three.module.min.js"'));
+  assert.ok(html.includes("var KOK = '../vendor/';") && html.includes('THREE SEÇİCİ'), 'dolap three seçicisi yok');
   assert.ok(oku('index.html').includes('href="dolap/'), 'panelden dolaba bağlantı yok');
 });
 

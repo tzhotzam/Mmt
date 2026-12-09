@@ -1,5 +1,6 @@
 // Kapı Tasarla (kapi/) testleri: node tests/kapi.test.mjs
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -208,6 +209,20 @@ test('ayrı uygulama: manifest, simge, servis çalışanı, masaüstü menüsü'
   assert.ok(oku('desktop/main.cjs').includes('kapi/index.html'));
 });
 
+/** Sayfadaki THREE SEÇİCİ betiğini çalıştırıp kurduğu import map'i döndürür. */
+function secilenHarita(html, gl2) {
+  const betik = html.match(/<script>\n\/\/ THREE SEÇİCİ[\s\S]*?<\/script>/)[0].replace(/^<script>|<\/script>$/g, '');
+  let eklenen = null;
+  const canvas = { getContext: (t) => (t === 'webgl2' && gl2 ? { getExtension: () => null } : null) };
+  const document = {
+    createElement: (t) => (t === 'canvas' ? canvas : { type: '', textContent: '' }),
+    currentScript: { parentNode: { insertBefore: (s) => { eklenen = s; } }, nextSibling: null },
+  };
+  vm.runInNewContext(betik, { document, window: gl2 ? { WebGL2RenderingContext() {} } : {} });
+  assert.equal(eklenen.type, 'importmap');
+  return JSON.parse(eklenen.textContent).imports;
+}
+
 test('açılış: sürüm kurtarma, sürümlü modüller, açılış bekçisi', () => {
   const html = oku('kapi/index.html');
   const V = oku('sw.js').match(/const VERSION = '([^']+)'/)[1];
@@ -215,7 +230,8 @@ test('açılış: sürüm kurtarma, sürümlü modüller, açılış bekçisi', 
   assert.ok(html.includes(`var V = '${V}';`), 'kurtarma betiği sürümü eski');
   assert.ok(html.includes(`src="js/kapi.js?v=${V}"`));
   // kapi.js'in bütün yerel modülleri import map'te sürümlü adrese gider.
-  const harita = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+  const harita = secilenHarita(html, true);
+  assert.deepEqual(Object.keys(secilenHarita(html, false)), Object.keys(harita), 'WebGL 1 haritası eksik');
   const gorulen = new Set(), sira = ['kapi/js/kapi.js'];
   while (sira.length) {
     const f = sira.pop();
@@ -230,7 +246,7 @@ test('açılış: sürüm kurtarma, sürümlü modüller, açılış bekçisi', 
     const anahtar = f.startsWith('kapi/') ? `./${f.slice(5)}` : `../${f}`;
     assert.equal(harita[anahtar], `${anahtar}?v=${V}`, `${f} import map'te sürümlü değil`);
   }
-  assert.ok(html.indexOf('kapiUyari') < html.indexOf('type="module"'), 'açılış bekçisi modülden önce olmalı');
+  assert.ok(html.indexOf('kapiUyari') < html.indexOf('<script type="module"'), 'açılış bekçisi modülden önce olmalı');
   assert.ok(oku('kapi/js/kapi.js').includes('window.kapiBasladi = true'));
 });
 

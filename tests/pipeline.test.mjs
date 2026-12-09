@@ -1,5 +1,6 @@
 // Tarayıcıya gerek duymadan üretim zincirini doğrular:  node tests/pipeline.test.mjs
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -2139,18 +2140,42 @@ test('plan görünümü kertik, büküm ve etiketleri çizer, parçaya dokununca
   assert.ok(/addEventListener\('wheel'/.test(js) && /pointermove/.test(js), 'yakınlaştırma yok');
 });
 
+/** Sayfadaki THREE SEÇİCİ betiğini çalıştırıp kurduğu import map'i döndürür. */
+function secilenHarita(html, gl2) {
+  const betik = html.match(/<script>\n\/\/ THREE SEÇİCİ[\s\S]*?<\/script>/)[0].replace(/^<script>|<\/script>$/g, '');
+  let eklenen = null;
+  const canvas = { getContext: (t) => (t === 'webgl2' && gl2 ? { getExtension: () => null } : null) };
+  const document = {
+    createElement: (t) => (t === 'canvas' ? canvas : { type: '', textContent: '' }),
+    currentScript: { parentNode: { insertBefore: (s) => { eklenen = s; } }, nextSibling: null },
+  };
+  vm.runInNewContext(betik, { document, window: gl2 ? { WebGL2RenderingContext() {} } : {} });
+  assert.equal(eklenen.type, 'importmap');
+  return JSON.parse(eklenen.textContent).imports;
+}
+
 test('three.js depoda: 3B önizleme internetsiz çalışır', () => {
   // Atölye bilgisayarı internete bağlı olmayabilir; CDN'den gelen three.js
   // yüzünden kurulu uygulamada 3B önizleme açılmıyordu.
-  const html = oku('index.html');
-  const map = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
-  assert.ok(!/^https?:/.test(map.three), `three hâlâ dışarıdan: ${map.three}`);
-  assert.ok(fs.existsSync(path.join(KOK, map.three)), `${map.three} yok`);
-  const orbit = map['three/addons/'] + 'controls/OrbitControls.js';
-  assert.ok(fs.existsSync(path.join(KOK, orbit)), `${orbit} yok`);
+  // WebGL 2 yoksa (Windows 7, eski ekran kartı) WebGL 1'li r162 seçilir.
   const sw = oku('sw.js');
-  for (const f of [map.three, orbit]) assert.ok(sw.includes(`'${f}'`), `${f} çevrimdışı listede yok`);
-  assert.ok(fs.existsSync(path.join(KOK, 'vendor/three/LICENSE')), 'three.js lisansı yok');
+  for (const [sayfa, kok] of [['index.html', ''], ['dolap/index.html', 'dolap/'], ['dolap/tasarla.html', 'dolap/'], ['kapi/index.html', 'kapi/']]) {
+    const html = oku(sayfa);
+    assert.ok(!html.includes('<script type="importmap">'), `${sayfa}: sabit import map kalmış`);
+    assert.ok(html.indexOf('THREE SEÇİCİ') < html.indexOf('type="module"'), `${sayfa}: seçici modülden sonra`);
+    for (const gl2 of [true, false]) {
+      const map = secilenHarita(html, gl2);
+      assert.ok(map.three.includes(gl2 ? 'vendor/three/' : 'vendor/three-webgl1/'), `${sayfa} gl2=${gl2}: ${map.three}`);
+      const dosya = path.posix.normalize(kok + map.three);
+      assert.ok(!/^https?:/.test(map.three), `three hâlâ dışarıdan: ${map.three}`);
+      assert.ok(fs.existsSync(path.join(KOK, dosya)), `${dosya} yok`);
+      const orbit = path.posix.normalize(kok + map['three/addons/'] + 'controls/OrbitControls.js');
+      assert.ok(fs.existsSync(path.join(KOK, orbit)), `${orbit} yok`);
+      for (const f of [dosya, orbit]) assert.ok(sw.includes(`'./${f}'`), `${f} çevrimdışı listede yok`);
+    }
+  }
+  assert.ok(fs.readFileSync(path.join(KOK, 'vendor/three-webgl1/three.module.min.js'), 'utf8').includes('const t="162"'), 'WebGL 1 yedeği r162 değil');
+  assert.ok(fs.existsSync(path.join(KOK, 'vendor/three/LICENSE')) && fs.existsSync(path.join(KOK, 'vendor/three-webgl1/LICENSE')), 'three.js lisansı yok');
 });
 
 test('kalınlık telafisi neredeyse düz köşede köşeyi uzağa fırlatmaz', () => {
