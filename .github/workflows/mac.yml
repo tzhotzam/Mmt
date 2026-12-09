@@ -1,0 +1,73 @@
+name: Mac uygulaması
+
+# Masaüstü programını (Electron) macOS için paketler: Apple Silicon (M1–M4)
+# ve Intel için ayrı .dmg. Apple geliştirici sertifikası olmadığından
+# uygulama yalnız "ad-hoc" imzalıdır; ilk açılışta macOS sorar
+# (Sistem Ayarları → Gizlilik ve Güvenlik → "Yine de Aç").
+# Sonuç "mac-son" adlı ön sürüme (Releases) konur; her derlemede yenilenir.
+
+on:
+  push:
+    branches: [claude/kanka-cilginca-seyler-pmgvwd, claude/parametric-cnc-software-uaotp6, main]
+    paths:
+      - 'desktop/**'
+      - 'dolap/**'
+      - 'kapi/**'
+      - 'js/**'
+      - 'index.html'
+      - 'app.css'
+      - 'package.json'
+      - '.github/workflows/mac.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+      - name: Paketle (arm64 + x64)
+        run: npx electron-builder --mac --publish never
+      - name: Ad-hoc imza ve .dmg
+        run: |
+          set -e
+          SURUM=$(node -p "require('./package.json').version")
+          ADI=$(node -p "require('./package.json').build.productName")
+          mkdir -p cikti
+          for KLASOR in dist/mac-arm64 dist/mac; do
+            [ -d "$KLASOR" ] || continue
+            APP=$(ls -d "$KLASOR"/*.app | head -1)
+            codesign --force --deep --sign - "$APP"
+            codesign --verify --deep "$APP"
+            if [ "$KLASOR" = dist/mac-arm64 ]; then MIMARI="Apple-Silicon"; else MIMARI="Intel"; fi
+            GECICI=$(mktemp -d)
+            cp -R "$APP" "$GECICI/"
+            ln -s /Applications "$GECICI/Applications"
+            hdiutil create -volname "$ADI" -srcfolder "$GECICI" -ov -format UDZO \
+              "cikti/${ADI// /-}-${SURUM}-mac-${MIMARI}.dmg"
+          done
+          ls -lh cikti
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-dmg
+          path: cikti/*.dmg
+          retention-days: 14
+      - name: Ön sürüme koy (mac-son)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete mac-son --cleanup-tag -y || true
+          gh release create mac-son cikti/*.dmg --prerelease --target "$GITHUB_SHA" \
+            --title "Mac uygulaması (son derleme)" \
+            --notes "Dal: ${GITHUB_REF_NAME} · ${GITHUB_SHA::7}. M1/M2/M3/M4 Mac için Apple-Silicon, eski Mac için Intel dosyasını indirin. İlk açılışta macOS uyarı verirse: Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç."

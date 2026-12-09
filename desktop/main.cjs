@@ -1,4 +1,4 @@
-// MASAÜSTÜ (Windows) KABUĞU — aynı web uygulamasını Electron penceresinde açar.
+// MASAÜSTÜ (Windows / macOS) KABUĞU — aynı web uygulamasını Electron penceresinde açar.
 //
 // Web sürümünden üç farkı var, üçü de burada:
 //
@@ -35,6 +35,10 @@ const TURLER = {
   '.onnx': 'application/octet-stream',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
 };
 
 /** Programın açabildiği dosyalar; uzantı → File nesnesinin türü. */
@@ -99,16 +103,33 @@ async function dosyaSec() {
   if (!r.canceled && r.filePaths[0]) dosyaGonder(r.filePaths[0]);
 }
 
+const MAC = process.platform === 'darwin';
+
 function menuKur() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
+    // macOS: ilk menü program adıdır; Düzen menüsü olmadan kutularda
+    // Cmd+C / Cmd+V çalışmaz.
+    ...(MAC ? [{ role: 'appMenu' }] : []),
     {
       label: 'Dosya',
       submenu: [
         { label: 'Aç…', accelerator: 'CmdOrCtrl+O', click: dosyaSec },
         { type: 'separator' },
-        { label: 'Çıkış', role: 'quit' },
+        ...(MAC ? [{ label: 'Kapat', role: 'close' }] : [{ label: 'Çıkış', role: 'quit' }]),
       ],
     },
+    ...(MAC ? [{
+      label: 'Düzen',
+      submenu: [
+        { label: 'Geri al', role: 'undo' },
+        { label: 'Yinele', role: 'redo' },
+        { type: 'separator' },
+        { label: 'Kes', role: 'cut' },
+        { label: 'Kopyala', role: 'copy' },
+        { label: 'Yapıştır', role: 'paste' },
+        { label: 'Tümünü seç', role: 'selectAll' },
+      ],
+    }] : []),
     {
       label: 'Program',
       submenu: [
@@ -187,6 +208,15 @@ function pencereAc() {
 
   pencere.loadURL(ADRES);
 }
+
+// macOS'ta Finder'dan açılan dosya argv ile değil bu olayla gelir
+// (program kapalıyken de, hazır olmadan önce).
+const erkenAcilan = [];
+app.on('open-file', (e, yol) => {
+  e.preventDefault();
+  if (!ACILIR[path.extname(yol).toLowerCase()]) return;
+  if (pencere) dosyaGonder(yol); else erkenAcilan.push(yol);
+});
 
 app.on('second-instance', (_e, argv) => {
   if (!pencere) return;
@@ -267,6 +297,7 @@ app.whenReady().then(async () => {
   menuKur();
   pencereAc();
   dosyaYollari(process.argv).forEach(dosyaGonder);
+  erkenAcilan.splice(0).forEach(dosyaGonder);
 });
 
 app.on('window-all-closed', () => app.quit());
