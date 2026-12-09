@@ -24,7 +24,7 @@ import { RAY_SISTEMLERI, rayBoyu as rayBoyuS, rayDelikleri } from '../dolap/js/r
 import { qrMatris, qrSvg } from '../dolap/js/qr.js';
 import { zipYap, crc32 } from '../dolap/js/zip.js';
 import { parcaDosyalari } from '../dolap/js/dxf.js';
-import { montajFoyuHtml } from '../dolap/js/teknik.js';
+import { montajFoyuHtml, delikYerleriSvg } from '../dolap/js/teknik.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -1313,6 +1313,19 @@ test('montaj föyü: modül başına sayfa, adımlar, şema', () => {
   assert.equal((h.match(/class="montaj"/g) || []).length, n);
   assert.equal((h.match(/class="mf-sema"/g) || []).length, 2 * n);
   assert.ok(h.includes('Rayları') && h.includes('Menteşeleri'));
+  // Delik yerleri sayfası: minifix ve menteşe yerleri ölçüleriyle.
+  const dy = (h.match(/class="montaj mf-delik-sayfa"/g) || []).length;
+  assert.ok(dy >= 1 && dy <= n, `delik sayfası ${dy}`);
+  assert.ok(h.includes('delik yerleri') && h.includes('mf-delik-svg'));
+  assert.ok(/Minifix Ø5 × 11: <b>4<\/b>/.test(h), 'yanda minifix yok');
+  assert.ok(/Menteşe kapı Ø35 × 13: <b>2<\/b>/.test(h), 'kapakta menteşe kabı yok');
+  assert.ok(h.includes('Menteşe tabanı'), 'yanda menteşe tabanı yok');
+  // Evye dolabının sol kapağı: menteşe kabı kenardan 22, boydan 100 mm.
+  const kapak = c.moduller.flatMap((x) => x.parcalar).find((q) => q.grup === 'kapak' && q.delikler.some((d) => d.tur === 'mentese'));
+  const svg = delikYerleriSvg(kapak, 0.1);
+  const m = kapak.delikler.find((d) => d.tur === 'mentese');
+  assert.ok(svg.includes(`>${String(m.x).replace('.', ',')}<`) && svg.includes(`>${String(m.y).replace('.', ',')}<`), 'menteşe ölçüsü yazmıyor');
+  assert.ok(/width="[\d.]+mm"/.test(svg), 'çizim ölçekli değil');
 });
 
 

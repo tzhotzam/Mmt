@@ -13,13 +13,13 @@
 <link rel="stylesheet" href="../dolap/tasarla.css">
 <link rel="stylesheet" href="kapi.css">
 <link rel="icon" href="assets/ikon-kapi-192.png">
-<meta name="app-version" content="2026-12-09-g">
+<meta name="app-version" content="2026-12-09-h">
 <script>
 // SÜRÜM KURTARMA (satır içi, modülsüz): yeni sürüm ilk açıldığında eski
 // önbelleği ve servis çalışanını temizleyip bir kez yeniler. Böylece yeni
 // sayfa eski js dosyalarıyla karışmaz.
 (function () {
-  var V = '2026-12-09-g';
+  var V = '2026-12-09-h';
   try {
     if (localStorage.getItem('kapi-surum') === V) return;
     localStorage.setItem('kapi-surum', V);
@@ -40,14 +40,14 @@
 (function () {
   var KOK = '../vendor/';
   var EK = {
-    "./js/kapi3d.js": "./js/kapi3d.js?v=2026-12-09-g",
-    "./js/kapiModel.js": "./js/kapiModel.js?v=2026-12-09-g",
-    "./js/isEmri.js": "./js/isEmri.js?v=2026-12-09-g",
-    "../dolap/js/gcode.js": "../dolap/js/gcode.js?v=2026-12-09-g",
-    "../dolap/js/dxf.js": "../dolap/js/dxf.js?v=2026-12-09-g",
-    "../dolap/js/kertme.js": "../dolap/js/kertme.js?v=2026-12-09-g",
-    "../dolap/js/yerlesim.js": "../dolap/js/yerlesim.js?v=2026-12-09-g",
-    "../dolap/js/islemler.js": "../dolap/js/islemler.js?v=2026-12-09-g"
+    "./js/kapi3d.js": "./js/kapi3d.js?v=2026-12-09-h",
+    "./js/kapiModel.js": "./js/kapiModel.js?v=2026-12-09-h",
+    "./js/isEmri.js": "./js/isEmri.js?v=2026-12-09-h",
+    "../dolap/js/gcode.js": "../dolap/js/gcode.js?v=2026-12-09-h",
+    "../dolap/js/dxf.js": "../dolap/js/dxf.js?v=2026-12-09-h",
+    "../dolap/js/kertme.js": "../dolap/js/kertme.js?v=2026-12-09-h",
+    "../dolap/js/yerlesim.js": "../dolap/js/yerlesim.js?v=2026-12-09-h",
+    "../dolap/js/islemler.js": "../dolap/js/islemler.js?v=2026-12-09-h"
   };
   var gl2 = false;
   try {
@@ -163,6 +163,6 @@
   }, 10000);
 })();
 </script>
-<script type="module" src="js/kapi.js?v=2026-12-09-g"></script>
+<script type="module" src="js/kapi.js?v=2026-12-09-h"></script>
 </body>
 </html>

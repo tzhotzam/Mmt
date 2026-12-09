@@ -519,6 +519,161 @@ function montajAdimlari(x, proje) {
   return a;
 }
 
+// ------------------------------------------------------------ delik yerleri
+
+/** Delik türleri: ad ve baskıda (siyah-beyaz) ayırt edilen işaret. */
+const DELIK_TURU = {
+  minifix: { ad: 'Minifix', sira: 1 },
+  kavela: { ad: 'Kavela', sira: 2 },
+  vida: { ad: 'Konfirmat', sira: 3 },
+  mentese: { ad: 'Menteşe kapı (Ø35)', sira: 4 },
+  menteseTaban: { ad: 'Menteşe tabanı', sira: 5 },
+  ray: { ad: 'Ray', sira: 5 },
+  raf: { ad: 'Raf pimi', sira: 6 },
+  kulp: { ad: 'Kulp', sira: 7 },
+};
+const turAdi = (t) => DELIK_TURU[t]?.ad || t;
+/** Menteşe: kapaktaki Ø35 kap ile yandaki taban vidası ayrı gösterilir. */
+const delikTuru = (d) => (d.tur === 'mentese' && d.cap < 20 ? 'menteseTaban' : d.tur);
+
+/** Deliğin işareti (parça koordinatında, s = ölçek). */
+function delikIsareti(t, cx, cy, r) {
+  const c = `cx="${cx}" cy="${cy}"`;
+  switch (t) {
+    case 'mentese': return `<circle ${c} r="${r}" fill="#fff" stroke="#000" stroke-width="${r / 6}"/><path d="M${cx - r} ${cy}h${2 * r}M${cx} ${cy - r}v${2 * r}" stroke="#000" stroke-width="${r / 10}"/>`;
+    case 'minifix': return `<circle ${c} r="${r}" fill="#000"/><circle ${c} r="${r * 0.45}" fill="#fff"/>`;
+    case 'kavela': return `<rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" fill="#000"/>`;
+    case 'raf': return `<circle ${c} r="${r}" fill="#fff" stroke="#000" stroke-width="${r / 3}"/>`;
+    case 'ray': return `<path d="M${cx} ${cy - r}L${cx + r} ${cy + r}L${cx - r} ${cy + r}Z" fill="#000"/>`;
+    case 'menteseTaban': return `<circle ${c} r="${r}" fill="#fff" stroke="#000" stroke-width="${r / 4}"/><circle ${c} r="${r * 0.35}" fill="#000"/>`;
+    case 'kulp': return `<path d="M${cx - r} ${cy - r}L${cx + r} ${cy + r}M${cx + r} ${cy - r}L${cx - r} ${cy + r}" stroke="#000" stroke-width="${r / 2.5}"/>`;
+    default: return `<circle ${c} r="${r}" fill="#000"/>`;
+  }
+}
+
+/** Sıralı değerleri üst üste binmeyecek şekilde satırlara dağıtır. */
+function kademele(degerler, aralik) {
+  const sira = [];
+  const son = [];
+  for (const v of degerler) {
+    let k = son.findIndex((s) => v - s >= aralik);
+    if (k < 0) { k = son.length; son.push(-Infinity); }
+    son[k] = v;
+    sira.push([v, k]);
+  }
+  return sira;
+}
+
+/**
+ * Parçanın delik yerleri: düz çizim, x = boy (sola 0), y = en (alta 0).
+ * Delikler türüne göre işaretli; kenar delikleri kenardan içe çizgi.
+ * Alt kenarda x, sol kenarda y ölçüleri (köşeden, mm). Bantlı kenar kalın.
+ */
+export function delikYerleriSvg(p, k = 110 / Math.max(p.boy, p.en)) {
+  // k: kâğıtta mm / parçada mm. Yazı kâğıtta hep 2,6 mm.
+  const L = p.boy, E = p.en;
+  const fs = 2.6 / k;                        // yazı boyu (parça biriminde)
+  const pad = fs * 1.2;
+  const yuz = (p.delikler || []).filter((d) => d.tur);
+  const kenar = (p.kenarDelik || []).filter((d) => d.tur);
+  const xs = [...new Set(yuz.map((d) => Math.round(d.x * 10) / 10).concat(kenar.filter((d) => d.kenar[0] === 'y').map((d) => d.konum)))].sort((a, b) => a - b);
+  const ys = [...new Set(yuz.map((d) => Math.round(d.y * 10) / 10).concat(kenar.filter((d) => d.kenar[0] === 'x').map((d) => d.konum)))].sort((a, b) => a - b);
+  const xKad = kademele(xs, fs * 3.2), yKad = kademele(ys, fs * 1.3);
+  const xSatir = Math.max(1, ...xKad.map(([, k]) => k + 1)), ySutun = Math.max(1, ...yKad.map(([, k]) => k + 1));
+  const sol = pad + ySutun * fs * 3.4, ust = pad + fs * 1.6, alt = pad + xSatir * fs * 1.5 + fs * 0.6;
+  const W = sol + L + pad, H = ust + E + alt;
+  const X = (x) => +(sol + x).toFixed(1), Y = (y) => +(ust + E - y).toFixed(1);
+  const lw = fs / 9;
+  let g = `<rect x="${X(0)}" y="${Y(E)}" width="${L}" height="${E}" fill="#fff" stroke="#000" stroke-width="${lw}"/>`;
+  const b = p.bant || {};
+  const kalin = (x1, y1, x2, y2) => `<line x1="${X(x1)}" y1="${Y(y1)}" x2="${X(x2)}" y2="${Y(y2)}" stroke="#000" stroke-width="${lw * 4}"/>`;
+  if (b.y0) g += kalin(0, 0, L, 0);
+  if (b.y1) g += kalin(0, E, L, E);
+  if (b.x0) g += kalin(0, 0, 0, E);
+  if (b.x1) g += kalin(L, 0, L, E);
+  // Kılavuz çizgileri (ince kesik): delikten ölçü eksenine.
+  const kesik = `stroke="#888" stroke-width="${lw * 0.6}" stroke-dasharray="${fs * 0.4} ${fs * 0.3}"`;
+  for (const v of xs) g += `<line x1="${X(v)}" y1="${Y(E)}" x2="${X(v)}" y2="${Y(0) + fs * 0.4}" ${kesik}/>`;
+  for (const v of ys) g += `<line x1="${X(0) - fs * 0.4}" y1="${Y(v)}" x2="${X(L)}" y2="${Y(v)}" ${kesik}/>`;
+  // Kenar delikleri: kenardan içe, derinliği kadar.
+  for (const d of kenar) {
+    const dr = Math.min(Number(d.derinlik) || 20, Math.min(L, E) / 3);
+    const [a, bb] = d.kenar === 'x0' ? [[0, d.konum], [dr, d.konum]] : d.kenar === 'x1' ? [[L, d.konum], [L - dr, d.konum]]
+      : d.kenar === 'y0' ? [[d.konum, 0], [d.konum, dr]] : [[d.konum, E], [d.konum, E - dr]];
+    g += `<line x1="${X(a[0])}" y1="${Y(a[1])}" x2="${X(bb[0])}" y2="${Y(bb[1])}" stroke="#000" stroke-width="${Math.max(lw * 2.5, d.cap * 0.9)}" stroke-linecap="butt"${d.tur === 'kavela' ? ` stroke-dasharray="${fs * 0.35} ${fs * 0.2}"` : ''}/>`;
+  }
+  // Yüz delikleri.
+  for (const d of yuz) {
+    const t = delikTuru(d);
+    const r = Math.max(d.cap / 2, fs * (t === 'mentese' ? 0.55 : 0.32));
+    g += delikIsareti(t, X(d.x), Y(d.y), +r.toFixed(1));
+  }
+  // Ölçüler: köşe (0) sol altta.
+  const yazi = (x, y, s, hiza = 'middle', boy = fs) => `<text x="${x}" y="${y}" font-size="${boy.toFixed(1)}" text-anchor="${hiza}" dominant-baseline="middle" font-family="Helvetica, Arial, sans-serif">${s}</text>`;
+  for (const [v, k] of xKad) g += yazi(X(v), Y(0) + fs * 1.2 + k * fs * 1.5, sayi(v));
+  for (const [v, k] of yKad) g += yazi(X(0) - fs * 0.7 - k * fs * 3.4, Y(v), sayi(v), 'end');
+  g += yazi(X(0) - fs * 0.5, Y(0) + fs * 0.9, '0', 'end', fs * 0.8);
+  g += yazi(X(L / 2), Y(E) - fs * 0.8, `${sayi(L)} × ${sayi(E)}`, 'middle', fs * 0.9);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${(W * k).toFixed(1)}mm" height="${(H * k).toFixed(1)}mm" class="mf-delik-svg">${g}</svg>`;
+}
+
+/** Parçanın delik özeti: tür → adet, çap × derinlik. */
+function delikOzeti(p) {
+  const m = new Map();
+  for (const d of p.delikler || []) {
+    if (!d.tur) continue;
+    const a = `${delikTuru(d)}|${d.cap}|${d.derinlik}|yuz`;
+    m.set(a, (m.get(a) || 0) + 1);
+  }
+  for (const d of p.kenarDelik || []) {
+    if (!d.tur) continue;
+    const a = `${d.tur}|${d.cap}|${d.derinlik}|kenar`;
+    m.set(a, (m.get(a) || 0) + 1);
+  }
+  return [...m].map(([a, n]) => {
+    const [t, cap, der, yer] = a.split('|');
+    const ad = t === 'mentese' ? 'Menteşe kapı' : turAdi(t);
+    return { tur: t, adet: n, metin: `${ad} ${yer === 'kenar' ? 'kenarda' : ''} Ø${sayi(+cap)}${der === 'gecer' ? ' geçer' : ` × ${der}`}`.replace('  ', ' ') };
+  }).sort((a, b) => (DELIK_TURU[a.tur]?.sira || 9) - (DELIK_TURU[b.tur]?.sira || 9));
+}
+
+/** Modülün delikli parçaları; aynı ölçü ve delik düzenindekiler tek çizim. */
+function delikliParcalar(x) {
+  const gruplar = new Map();
+  for (const p of x.parcalar) {
+    if (p.malzeme === 'cam' || p.malzeme === 'metal') continue;
+    if (!(p.delikler || []).some((d) => d.tur) && !(p.kenarDelik || []).some((d) => d.tur)) continue;
+    const imza = [p.boy, p.en, ...(p.delikler || []).map((d) => `${d.tur}${d.x},${d.y},${d.cap}`).sort(), ...(p.kenarDelik || []).map((d) => `${d.kenar}${d.konum}${d.tur}`).sort()].join('|');
+    const g = gruplar.get(imza);
+    if (g) g.nolar.push(String(p.no).split('-').pop()), g.adlar.add(p.ad);
+    else gruplar.set(imza, { p, nolar: [String(p.no).split('-').pop()], adlar: new Set([p.ad]) });
+  }
+  return [...gruplar.values()];
+}
+
+/** Montaj föyünün "Delik yerleri" sayfası (modülde delikli parça yoksa boş). */
+function delikYerleriSayfasi(x, proje) {
+  const gs = delikliParcalar(x);
+  if (!gs.length) return '';
+  const lejant = Object.entries(DELIK_TURU)
+    .filter(([t]) => gs.some((g) => (g.p.delikler || []).some((d) => delikTuru(d) === t) || (g.p.kenarDelik || []).some((d) => d.tur === t)))
+    .map(([t, v]) => `<span><svg viewBox="-6 -6 12 12" width="11" height="11">${delikIsareti(t, 0, 0, t === 'mentese' ? 5 : 4)}</svg> ${v.ad}</span>`).join('');
+  // Sayfadaki bütün parçalar aynı ölçekte: en büyüğü yarım sayfaya sığar.
+  const k = Math.min(0.3, ...gs.map((g) => Math.min(105 / g.p.boy, 58 / g.p.en)));
+  const kartlar = gs.map((g) => {
+    const ad = [...g.adlar].join(' / ');
+    const oz = delikOzeti(g.p).map((o) => `${o.metin}: <b>${o.adet}</b>`).join(' · ');
+    return `<figure class="mf-delik">${delikYerleriSvg(g.p, k)}<figcaption><b>${esc(g.nolar.join(', '))} · ${esc(ad)}</b>${g.nolar.length > 1 ? ` (${g.nolar.length} adet, aynı)` : ''}<br>${oz}</figcaption></figure>`;
+  }).join('');
+  return `<div class="montaj mf-delik-sayfa">
+    <div class="tk-bas"><div><h1>M${x.no} · ${esc(x.m.ad)} · delik yerleri</h1>
+      <div>Ölçüler mm, parçanın sol alt köşesinden (0): alttaki sayılar soldan, soldaki sayılar alttan. Kalın kenar = bantlı kenar. Kenar delikleri kenardan içe çizgi. Parçalar aynı ölçekte (1:${Math.round(1 / k)}).</div></div>
+      <div class="tk-tarih">${esc(proje.ad || '')}<br>Montaj föyü</div></div>
+    <div class="mf-lejant">${lejant}</div>
+    <div class="mf-delikler">${kartlar}</div>
+  </div>`;
+}
+
 /**
  * Montaj föyü: her modül bir sayfa. Önden ve yandan şema (parça
  * numaralarıyla), parça tablosu, hırdavat ve montaj sırası.
@@ -541,7 +696,7 @@ export function montajFoyuHtml(cozum, proje) {
         <div class="mf-alt"><div><h3>Montaj sırası</h3><ol>${adimlar}</ol></div>${hird ? `<div><h3>Hırdavat</h3><ul>${hird}</ul></div>` : ''}</div>
       </div>
       <table class="tk-tablo"><thead><tr><th>No</th><th>Parça</th><th>Net ölçü (mm)</th><th>Malzeme</th></tr></thead><tbody>${satir}</tbody></table></div>
-    </div>`;
+    </div>${delikYerleriSayfasi(x, proje)}`;
   });
   return sayfalar.join('');
 }

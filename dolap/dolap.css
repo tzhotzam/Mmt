@@ -205,6 +205,13 @@ body.baski-etiket-sayfa { }
   .mf-alt ol, .mf-alt ul { margin: 0; padding-left: 4.5mm; }
   .mf-govde .tk-tablo { margin-top: 0; font-size: 7.5pt; }
   .mf-govde .tk-tablo td, .mf-govde .tk-tablo th { padding: 0.6mm 1.2mm; }
+  .mf-lejant { display: flex; flex-wrap: wrap; gap: 5mm; margin: 2mm 0 3mm; font-size: 8.5pt; }
+  .mf-lejant span { display: inline-flex; align-items: center; gap: 1.5mm; }
+  #baski .mf-lejant svg { width: 3.2mm; height: 3.2mm; max-height: none; }
+  .mf-delikler { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm 6mm; }
+  .mf-delik { margin: 0; break-inside: avoid; }
+  #baski .mf-delik svg { display: block; width: auto; height: auto; max-width: 100%; max-height: none; }
+  .mf-delik figcaption { font-size: 8pt; line-height: 1.35; margin-top: 1mm; }
 }
 
 .ust-dugmeler { display: flex; align-items: center; gap: 8px; }

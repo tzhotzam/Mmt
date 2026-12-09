@@ -372,7 +372,10 @@ parça DXF ve okuma notu.
   barkod ya da ikisi; parça şeması (delik yerleri), "önce ön yüz programı"
   uyarısı.
 - **Montaj föyü:** her modül bir sayfa: önden / yandan parça numaralı şema,
-  parça tablosu, modülün hırdavatı, adım adım montaj sırası.
+  parça tablosu, modülün hırdavatı, adım adım montaj sırası. Arkasından
+  **delik yerleri** sayfası: delikli her parça düz çizilir (aynı ölçekte),
+  minifix, kavela, menteşe kabı (Ø35) ve tabanı, ray, raf pimi, kulp
+  delikleri ayrı işaretle; ölçüler parçanın sol alt köşesinden.
 - **Toplu değişiklik:** bütün / alt / üst / boy dolaplara ya da bir duvara
   kapak modeli, kulp, renk, ray, cam, derinlik, yükseklik tek seferde.
 - **Parça parça DXF (.zip):** her parça ayrı dosya (delik makinesi / CAD),
