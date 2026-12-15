@@ -392,6 +392,36 @@ parça DXF ve okuma notu.
 Delik ölçüleri `dolap/js/model.js` içindeki `HIRDAVAT` tablosundadır.
 Kullandığınız markanın kataloğuna göre değiştirin.
 
+### Yedekleme
+
+**Ayarlar › Yedekleme** (kapıda: *Ölçü, kesim ve fiyat* penceresinin
+altında) bu cihazdaki bütün kayıtları tek dosyaya indirir:
+`mmt-yedek-YYYY-AA-GG.json`.
+
+- **İçinde:** açık dolap işi, kayıtlı modüller, kendi renkleriniz ve
+  malzemeleriniz, artık levha stoğu, atölye ayarları (fiyat, CNC, levha,
+  bant), kapı tasarımı ve iş emri satırları, duvar paneli ayarları.
+- **İçinde değil:** Meshy API anahtarı (gizli) ve ekran tercihleri.
+- **Yedek yükle:** dosyayı seçince bölümler sayılarıyla listelenir.
+  İstenenler işaretlenir, sonra yöntem seçilir:
+  - *Birleştir:* modül, renk ve artık listelerine eklenir. Aynı kayıt
+    varsa yedekteki geçerli olur. Ayarlar alan alan güncellenir.
+  - *Değiştir:* seçilen bölümler bütünüyle yedektekiyle değişir.
+- Yüklemeden önce şimdiki verilerin yedeği de iner
+  (`mmt-yedek-onceki-…`). Bu kutu varsayılan açıktır.
+- Eski "Kaydet" dosyası (`.dolap.json`) da yüklenebilir. Ondan yalnız açık
+  iş gelir.
+
+Biçim (`dolap/js/yedek.js`):
+
+```json
+{ "tur": "mmt-yedek", "surum": 1, "tarih": "…", "uygulamaSurum": "…",
+  "bolumler": { "dolapProje": {}, "modullerim": [], "renklerim": [] } }
+```
+
+Değerler açık JSON'dur ve ölçüler mm'dir, böylece başka bir program da
+okuyabilir. Tanınmayan bölümler uyarıyla atlanır.
+
 ## Kapı Tasarla (`kapi/`)
 
 Ayrı kurulan iç kapı uygulaması. Telefonda adım adım:

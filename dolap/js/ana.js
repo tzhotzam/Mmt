@@ -15,6 +15,7 @@ import { levhaDxf, levhalarDxf, onYuzVar, parcaDosyalari } from './dxf.js';
 import { KAPAK_MODELLERI, desenSvg } from './kapaklar.js';
 import { olustur3d } from './onizleme3d.js';
 import { parcaCiz, levhaCiz, DELIK_RENK, DELIK_AD } from './cizim2d.js';
+import { yedekPaneli } from './yedek.js';
 
 const ANAHTAR = 'dolap-proje-1';
 const $ = (s) => document.querySelector(s);
@@ -37,7 +38,9 @@ let uc = null;
 function yukle() {
   try {
     const s = localStorage.getItem(ANAHTAR);
-    if (s) return birlestir(JSON.parse(s));
+    // projeBirlestir doğrudan: aşağıdaki "birlestir" sabiti bu satır çalışırken
+    // henüz tanımlı değildir (TDZ); hata yutulup kayıtlı iş örnekle ezilirdi.
+    if (s) return projeBirlestir(JSON.parse(s));
   } catch { /* bozuk ya da erişilemez: örnekle başla */ }
   return varsayilanProje();
 }
@@ -1674,6 +1677,9 @@ function kac(s) {
 }
 
 // ------------------------------------------------------------ başlangıç
+
+// Ayarlar › Yedekleme: bütün kayıtları indir / geri yükle (yedek.js).
+yedekPaneli($('#yedek-panel'), { dugme: 'ghost', not: 'hint hep' });
 
 cncAyar();
 ozelRenkleriYukle();

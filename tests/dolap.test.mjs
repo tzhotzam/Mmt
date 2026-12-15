@@ -25,6 +25,7 @@ import { qrMatris, qrSvg } from '../dolap/js/qr.js';
 import { zipYap, crc32 } from '../dolap/js/zip.js';
 import { parcaDosyalari } from '../dolap/js/dxf.js';
 import { montajFoyuHtml, delikYerleriSvg } from '../dolap/js/teknik.js';
+import { yedekOlustur, yedekOku, yedekOzeti, yedekUygula, yedekDosyaAdi, YEDEK_BOLUMLERI } from '../dolap/js/yedek.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -1355,6 +1356,129 @@ test('dolap dosyaları servis çalışanında ve masaüstü paketinde', () => {
   assert.ok(/"dolap\/\*\*"/.test(oku('package.json')), 'electron paketine dolap/ girmiyor');
   assert.ok(html.includes("var KOK = '../vendor/';") && html.includes('THREE SEÇİCİ'), 'dolap three seçicisi yok');
   assert.ok(oku('index.html').includes('href="dolap/'), 'panelden dolaba bağlantı yok');
+});
+
+// ---------------------------------------------------------------- yedekleme
+
+/** localStorage benzeri bellek deposu. */
+function bellekDepo(ilk = {}) {
+  const m = new Map(Object.entries(ilk));
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => m.set(k, String(v)),
+    removeItem: (k) => m.delete(k),
+    oku: (k) => JSON.parse(m.get(k)),
+    m,
+  };
+}
+
+function ornekDepo() {
+  const proje = varsayilanProje();
+  return bellekDepo({
+    'dolap-proje-1': JSON.stringify(proje),
+    'dolap-modullerim': JSON.stringify([{ tip: 'alt', ad: 'Benim 60', w: 600 }]),
+    'dolap-renklerim': JSON.stringify([{ id: 'ozel-1', ad: 'Kırmızı', hex: '#a00' }]),
+    'dolap-artiklar': JSON.stringify([{ id: 'a1', anahtar: 'govde||18', w: 900, h: 400 }]),
+    'dolap-ayarlar': JSON.stringify({ kapakBosluk: 3, fiyat: { levha: 1650 } }),
+    'kapi-tasarim-1': JSON.stringify({ model: 'ikiPanel', liste: [{ en: 900, boy: 2100 }, { en: 800, boy: 2100 }] }),
+    'kapi-cnc': JSON.stringify({ post: 'ncstudio' }),
+    'cnc-panel-ayarlarim': JSON.stringify([{ ad: 'Logo', data: { a: 1 } }]),
+    'meshy-api-key': 'gizli-anahtar-123',
+    'dolap-adim': 'ayar',
+    'dolap-ipucu': '1',
+  });
+}
+
+test('yedek: indir → yükle gidiş-dönüş, gizli anahtar ve tercihler yok', () => {
+  const d = ornekDepo();
+  const y = yedekOlustur(d, '2026-12-15-a', new Date('2026-12-15T10:00:00Z'));
+  assert.equal(y.tur, 'mmt-yedek');
+  assert.equal(y.surum, 1);
+  assert.equal(y.uygulamaSurum, '2026-12-15-a');
+  assert.equal(y.tarih, '2026-12-15T10:00:00.000Z');
+  const metin = JSON.stringify(y);
+  assert.ok(!metin.includes('gizli-anahtar-123'), 'Meshy anahtarı yedeğe girmemeli');
+  assert.ok(!('dolapAdim' in y.bolumler) && !metin.includes('"ayar"'), 'ekran tercihi yedeğe girmemeli');
+  // Değerler açık JSON: proje nesne, modül listesi dizi.
+  assert.ok(Array.isArray(y.bolumler.dolapProje.moduller));
+  assert.equal(y.bolumler.modullerim[0].w, 600);
+  assert.equal(y.bolumler.panelAyarlar, undefined, 'boş bölüm yazılmaz');
+  // Yeni (boş) cihaza yükle: her şey aynı.
+  const o = yedekOku(metin);
+  assert.deepEqual(o.uyarilar, []);
+  const bos = bellekDepo();
+  const r = yedekUygula(bos, o, { yontem: 'degistir' });
+  assert.equal(r.hatalar.length, 0);
+  for (const b of YEDEK_BOLUMLERI) {
+    if (!d.m.has(b.anahtar)) continue;
+    assert.deepEqual(bos.oku(b.anahtar), d.oku(b.anahtar), b.id);
+  }
+  assert.equal(bos.getItem('meshy-api-key'), null);
+  const oz = Object.fromEntries(yedekOzeti(o).map((x) => [x.id, x.sayi]));
+  assert.equal(oz.dolapProje, `Mutfak · ${varsayilanProje().moduller.length} modül`);
+  assert.equal(oz.kapiTasarim, '2 ölçü satırı');
+  assert.equal(oz.renklerim, '1 renk');
+  assert.match(yedekDosyaAdi(new Date(2026, 11, 5)), /^mmt-yedek-2026-12-05\.json$/);
+});
+
+test('yedek: birleştir listeleri ekler, aynı kimlikte gelen kazanır; değiştir siler', () => {
+  const y = yedekOku(JSON.stringify({
+    tur: 'mmt-yedek', surum: 1,
+    bolumler: {
+      renklerim: [{ id: 'ozel-1', ad: 'Bordo', hex: '#700' }, { id: 'ozel-2', ad: 'Yeşil', hex: '#070' }],
+      modullerim: [{ tip: 'alt', ad: 'Benim 60', w: 600 }, { tip: 'ust', ad: 'Benim üst', w: 800 }],
+      artiklar: [{ id: 'a2', anahtar: 'govde||18', w: 500, h: 500 }],
+      dolapAyarlar: { kapakBosluk: 2 },
+      panelAyarlarim: [{ ad: 'Logo', data: { a: 2 } }],
+    },
+  }));
+  const d = ornekDepo();
+  yedekUygula(d, y, { yontem: 'birlestir' });
+  assert.deepEqual(d.oku('dolap-renklerim').map((r) => r.ad), ['Bordo', 'Yeşil']);
+  assert.equal(d.oku('dolap-modullerim').length, 2, 'aynı modül iki kez eklenmez');
+  assert.deepEqual(d.oku('dolap-artiklar').map((a) => a.id), ['a1', 'a2']);
+  assert.deepEqual(d.oku('dolap-ayarlar'), { kapakBosluk: 2, fiyat: { levha: 1650 } }, 'ayar sığ birleşir');
+  assert.deepEqual(d.oku('cnc-panel-ayarlarim'), [{ ad: 'Logo', data: { a: 2 } }]);
+  assert.equal(d.oku('dolap-proje-1').moduller.length, varsayilanProje().moduller.length, 'seçilmeyen bölüm (proje yok) değişmez');
+  const d2 = ornekDepo();
+  yedekUygula(d2, y, { yontem: 'degistir', secilen: ['artiklar', 'dolapAyarlar'] });
+  assert.deepEqual(d2.oku('dolap-artiklar').map((a) => a.id), ['a2']);
+  assert.deepEqual(d2.oku('dolap-ayarlar'), { kapakBosluk: 2 });
+  assert.equal(d2.oku('dolap-renklerim')[0].ad, 'Kırmızı', 'seçilmeyen bölüm değişmez');
+});
+
+test('yedek: eski dolap dosyası, bozuk ve yabancı dosyalar', () => {
+  const proje = varsayilanProje();
+  const eski = yedekOku(JSON.stringify({ tur: 'dolap-projesi', surum: 1, proje }));
+  assert.deepEqual(Object.keys(eski.bolumler), ['dolapProje']);
+  assert.equal(eski.bolumler.dolapProje.moduller.length, proje.moduller.length);
+  assert.equal(eski.uyarilar.length, 1);
+  assert.throws(() => yedekOku('{bozuk'), /geçerli bir yedek/);
+  assert.throws(() => yedekOku('[]'), /geçerli bir yedek/);
+  assert.throws(() => yedekOku(JSON.stringify({ tur: 'baska', bolumler: {} })), /MMT yedeği değil/);
+  assert.throws(() => yedekOku(JSON.stringify({ tur: 'mmt-yedek', surum: 1, bolumler: { dolapProje: { ad: 'x' } } })), /yüklenecek bölüm yok/);
+  // Bilinmeyen ve türü yanlış bölüm atlanır, ötekiler yüklenir; yeni sürüm uyarılır.
+  const k = yedekOku('﻿' + JSON.stringify({ tur: 'mmt-yedek', surum: 2, bolumler: { artiklar: [], bilinmeyen: 1, renklerim: {} } }));
+  assert.deepEqual(Object.keys(k.bolumler), ['artiklar']);
+  assert.equal(k.uyarilar.length, 3);
+});
+
+test('yedek: Ayarlar ve kapı sayfasında panel, sürümlü adres', () => {
+  const V = oku('sw.js').match(/const VERSION = '([^']+)'/)[1];
+  assert.ok(oku('dolap/index.html').includes(`<meta name="app-version" content="${V}">`), 'dolap/index.html sürümü sw.js ile aynı değil (yedeğe yazılır)');
+  assert.ok(oku('dolap/index.html').includes('id="yedek-panel"'));
+  assert.ok(oku('dolap/js/ana.js').includes('yedekPaneli('));
+  assert.ok(oku('kapi/js/kapi.js').includes('yedekPaneli('));
+  assert.ok(/"\.\.\/dolap\/js\/yedek\.js": "\.\.\/dolap\/js\/yedek\.js\?v=/.test(oku('kapi/index.html')));
+});
+
+test('dolap: kayıtlı iş sayfa açılınca yüklenir (yukle TDZ hatası yok)', () => {
+  // "const birlestir" yukle() çağrısından SONRA tanımlı: yukle içinde
+  // kullanılırsa ReferenceError yutulur ve kayıtlı iş örnek mutfakla ezilir.
+  const js = oku('dolap/js/ana.js');
+  const govde = js.slice(js.indexOf('function yukle()'), js.indexOf('\n}\n', js.indexOf('function yukle()')));
+  assert.ok(govde.includes('projeBirlestir(JSON.parse('), 'yukle projeBirlestir kullanmalı');
+  assert.ok(!/[^e]birlestir\(/.test(govde.replace(/projeBirlestir\(/g, '')), 'yukle içinde henüz tanımsız birlestir kullanılıyor');
 });
 
 console.log(`\n${passed} test geçti${process.exitCode ? ' (hatalar var)' : ''}`);

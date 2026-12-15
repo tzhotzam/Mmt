@@ -391,3 +391,17 @@ body:not(.ipucu-acik) .sag-kolon p.hint:not(.hep) { display: none; }
 #kesim-tablo .bant-svg rect { fill: rgba(255, 255, 255, 0.06); }
 #kesim-tablo .bant-svg line[stroke="#000"] { stroke: #f5a524; }
 #kesim-tablo .bant-svg line[stroke="#999"] { stroke: #6b7280; }
+
+/* Ayarlar › Yedekleme */
+.yedek-ozet { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.yedek-ozet li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line, #2a3240); font-size: 13px; }
+.yedek-ozet b { font-weight: 600; white-space: nowrap; }
+.yedek-dugmeler { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.yedek-dosya { display: inline-flex; align-items: center; cursor: pointer; padding: 8px 14px; border: 1px solid var(--line, #3a4352); border-radius: 8px; font-size: 14px; }
+.yedek-onizleme { margin-top: 12px; padding: 12px; border: 1px solid var(--line, #3a4352); border-radius: 10px; }
+.yedek-secim { display: grid; gap: 6px; margin: 10px 0; }
+.yedek-secim label, .yedek-guvenlik { display: flex; flex-direction: row; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; color: var(--text); }
+.yedek-secim input, .yedek-guvenlik input { flex: none; }
+.yedek-dosya { color: var(--text); }
+.yedek-secim small { opacity: 0.7; }
+.yedek-hata { color: #e0a14a; font-size: 13px; margin: 8px 0; }

@@ -14,6 +14,7 @@ import { isEmriHtml, isEmriCsv } from './isEmri.js';
 import { olustur } from './kapi3d.js';
 import { levhaGcode, CNC_VARSAYILAN, POSTLAR, sureYaz } from '../../dolap/js/gcode.js';
 import { levhaDxf } from '../../dolap/js/dxf.js';
+import { yedekPaneli } from '../../dolap/js/yedek.js';
 
 const ANAHTAR = 'kapi-tasarim-1';
 const FIYAT = 'kapi-fiyat-goster';
@@ -474,7 +475,9 @@ function detayCiz() {
       <label class="alan">Pervaz (m, bir yüz)<input type="number" data-fiyat="pervazM" value="${k.fiyat.pervazM}"></label>
       <label class="alan">Montaj<input type="number" data-fiyat="montaj" value="${k.fiyat.montaj}"></label>
     </div>
-    <div class="dugmeler yazdirma-yok"><button type="button" id="yazdir">Bu sayfayı yazdır</button></div>`;
+    <div class="dugmeler yazdirma-yok"><button type="button" id="yazdir">Bu sayfayı yazdır</button></div>
+    <h3 class="yazdirma-yok">Yedekleme</h3>
+    <div id="yedek-panel" class="yedek-panel yazdirma-yok"></div>`;
   const post = POSTLAR[cnc.post] || POSTLAR.ncstudio;
   const dosya = (ek) => `${(k.ad || 'kapi').replace(/[^\p{L}\p{N}]+/gu, '_')}_${k.olcu.w}x${k.olcu.h}_${ek}`;
   $('#cnc-post').addEventListener('change', (e) => { yaz(CNC, JSON.stringify({ ...cnc, post: e.target.value })); detayCiz(); });
@@ -483,6 +486,7 @@ function detayCiz() {
   $('#d-desen')?.addEventListener('click', () => indir(dosya('DESEN.dxf'), levhaDxf(kanatLevhasi(k, 'on'), { yuz: 'on' })));
   $('#d-kesim').addEventListener('click', () => indir(dosya('KESIM.dxf'), levhaDxf(kanatLevhasi(k, 'arka'))));
   $('#yazdir').addEventListener('click', () => { document.body.classList.remove('is-emri-yazdir'); window.print(); });
+  yedekPaneli($('#yedek-panel'), { anaDugme: 'koyu', not: 'dp-not' });
   $('#ie-yazdir').addEventListener('click', isEmriYazdir);
   $('#ie-csv').addEventListener('click', () => indir(`${isEmriDosya()}.csv`, isEmriCsv(k), 'text/csv;charset=utf-8'));
   $('#pay-sifirla').addEventListener('click', () => { k.pay = { ...OLCU_PAYLARI }; hesapla(); });
